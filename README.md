@@ -8,6 +8,8 @@
 | `validate.py` | проверка моделью LightGBM на операциях |
 | `aux_models.py` | модели для дополнительных журналов: ложные споры, заявки дропперов, инсайдеры, атаки на банкоматы |
 | `decision_engine.py` | перевод скора в решения Approve / MFA / Manual Review / Decline |
+| `check_data.py` | проверка выгрузки на соответствие формату входных данных |
+| `data_contract.md` | формат входных данных для выгрузки банка: таблицы, поля, требования, вопросы к банку |
 | `knowledge_base.md` | база знаний проекта: нормативная база РК, рынок, методы, стек |
 | `requirements.txt` | зависимости Python |
 
@@ -35,6 +37,7 @@
 ```bash
 pip install -r requirements.txt
 python generate.py --out data --seed 42   # около 15 секунд
+python check_data.py --data data          # проверка формата, несколько секунд
 python validate.py --data data            # около 1–2 минут
 python aux_models.py --data data          # около 30 секунд
 python decision_engine.py --data data     # около 40 секунд
