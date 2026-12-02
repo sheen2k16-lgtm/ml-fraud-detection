@@ -120,9 +120,27 @@ def build(args):
     rate[is_dropper] *= 0.3
     age[is_dropper] = rng.choice(["18-24", "25-34"], n_drop, p=[0.6, 0.4])
 
-    ext_droppers = np.array([f"EXT_{N * 3 + i:06d}" for i in range(max(10, n_drop))])
+    # ротация дропперов: каждый счёт работает ограниченное время, затем бросается или блокируется;
+    # при --dropper-life 0 все дропперы активны весь период (поведение первой версии набора)
+    rot = args.dropper_life > 0
+    n_ext = max(10, n_drop * 5) if rot else max(10, n_drop)
+    ext_droppers = np.array([f"EXT_{N * 3 + i:06d}" for i in range(n_ext)])
     ext_legit = np.array([f"EXT_{i:06d}" for i in range(N * 3)])
     drop_internal = cid[is_dropper]
+
+    def life_windows(n):
+        life = np.clip(lognormal(rng, args.dropper_life, 0.5, n), 2, 45)
+        begin = rng.uniform(-0.5 * life, D, n)
+        return begin, begin + life
+
+    if rot:
+        # счёт дроппера открывается за 2–14 дней до начала работы, в том числе внутри периода
+        # (отрицательный tenure_days: счёт открыт после 01.09.2026)
+        reg_day = rng.uniform(-30, D - 10, len(drop_internal))
+        tenure[is_dropper] = np.floor(-reg_day).astype(int)
+        int_begin = reg_day + rng.uniform(2, 14, len(drop_internal))
+        int_end = int_begin + np.clip(lognormal(rng, args.dropper_life, 0.5, len(drop_internal)), 2, 45)
+        ext_begin, ext_end = life_windows(len(ext_droppers))
 
     clients = pd.DataFrame({"client_id": cid, "segment": seg, "age_band": age, "home_city": home,
                             "tenure_days": tenure, "phone_id": phone, "primary_os": os_,
@@ -254,11 +272,18 @@ def build(args):
             return f"DEV{3 * N + newdev[0]:07d}"
         return fraud_dev_pool[rng.integers(0, len(fraud_dev_pool))]
 
-    def recip(fake):
+    def recip(fake, day):
         if fake:
             return cid[rng.integers(0, N)] if rng.random() < 0.5 else ext_legit[rng.integers(0, len(ext_legit))]
-        return drop_internal[rng.integers(0, len(drop_internal))] if rng.random() < 0.6 \
-            else ext_droppers[rng.integers(0, len(ext_droppers))]
+        if not rot:
+            return drop_internal[rng.integers(0, len(drop_internal))] if rng.random() < 0.6 \
+                else ext_droppers[rng.integers(0, len(ext_droppers))]
+        act_i = drop_internal[(int_begin <= day) & (day < int_end)]
+        act_e = ext_droppers[(ext_begin <= day) & (day < ext_end)]
+        pool = act_i if (rng.random() < 0.6 and len(act_i)) else act_e
+        if not len(pool):
+            pool = act_i if len(act_i) else ext_droppers
+        return pool[rng.integers(0, len(pool))]
 
     def row(v, t, scen, fake, **kw):
         base = dict(client_id=cid[v], ts=t, tx_type="p2p_phone", channel="mobile", amount_kzt=0.0, mcc_group=None,
@@ -278,10 +303,10 @@ def build(args):
         if scen == "fake_shop":
             for k in range(1 if rng.random() < 0.8 else 2):
                 out.append(row(v, ts(d, h), scen, fake, amount_kzt=round(float(lognormal(rng, 35_000, 0.7)), -2),
-                               device_id=own_device(v, d), ip_country="KZ", recipient_id=recip(fake)
+                               device_id=own_device(v, d), ip_country="KZ", recipient_id=recip(fake, d)
                                if not fake else ext_legit[rng.integers(0, len(ext_legit))]))
         elif scen == "phone_scam":
-            rs = [recip(fake) for _ in range(int(rng.integers(1, 3)))]
+            rs = [recip(fake, d) for _ in range(int(rng.integers(1, 3)))]
             for k in range(int(rng.integers(1, 5))):
                 out.append(row(v, ts(d, min(23, h + k // 2)), scen, fake,
                                amount_kzt=round(med_amount(v) * float(lognormal(rng, 4, 0.8)), -2),
@@ -300,12 +325,12 @@ def build(args):
                                    device_id=own_device(v, dd), ip_country="KZ"))
                 else:
                     out.append(row(v, ts(dd, h), scen, fake, amount_kzt=round(amt, -2), device_id=own_device(v, dd),
-                                   ip_country="KZ", recipient_id=recip(fake)))
+                                   ip_country="KZ", recipient_id=recip(fake, dd)))
                 amt *= growth
         elif scen == "messenger_friend":
             for k in range(int(rng.integers(1, 3))):
                 out.append(row(v, ts(d, h), scen, fake, amount_kzt=round(float(lognormal(rng, 40_000, 0.6)), -2),
-                               device_id=own_device(v, d), ip_country="KZ", recipient_id=recip(fake)))
+                               device_id=own_device(v, d), ip_country="KZ", recipient_id=recip(fake, d)))
         elif scen in ("credit_fraud", "deepfake_biometric"):
             loan_amt = round(float(lognormal(rng, 800_000, 0.7)), -3)
             deep = scen == "deepfake_biometric"
@@ -324,7 +349,7 @@ def build(args):
                 left -= part
                 gap = int(rng.integers(5, 180)) if not fake else int(rng.integers(600, 4000))
                 out.append(row(v, t_loan + pd.Timedelta(minutes=gap + 30 * k), scen, fake, amount_kzt=part,
-                               device_id=dev, ip_country="KZ", recipient_id=recip(fake)))
+                               device_id=dev, ip_country="KZ", recipient_id=recip(fake, d)))
         elif scen in ("account_takeover", "sim_swap"):
             fdev = other_device(fake)
             ipc = "KZ" if rng.random() < 0.75 else str(rng.choice(FOREIGN))
@@ -339,14 +364,14 @@ def build(args):
             for k in range(int(rng.integers(1, 4))):
                 out.append(row(v, t0 + pd.Timedelta(minutes=20 * k), scen, fake, channel=str(rng.choice(["mobile", "web"])),
                                amount_kzt=round(med_amount(v) * float(lognormal(rng, 3, 0.8)), -2),
-                               device_id=fdev, ip_country=ipc, recipient_id=recip(fake)))
+                               device_id=fdev, ip_country=ipc, recipient_id=recip(fake, d)))
         elif scen == "remote_access":
             for k in range(int(rng.integers(1, 4))):
                 out.append(row(v, ts(d, min(23, h + k // 2)), scen, fake,
                                amount_kzt=round(med_amount(v) * float(lognormal(rng, 4, 0.8)), -2),
                                device_id=own_device(v, d), ip_country="KZ", screen_sharing=bool(rng.random() < 0.8),
                                remote_access_app=bool(rng.random() < (0.1 if fake else 0.6)),
-                               call_active=bool(rng.random() < (0.1 if fake else 0.4)), recipient_id=recip(fake)))
+                               call_active=bool(rng.random() < (0.1 if fake else 0.4)), recipient_id=recip(fake, d)))
         elif scen == "card_theft":
             c2 = str(rng.choice([c for c in CITIES if c != home[v]]))
             for k in range(int(rng.integers(2, 7))):
@@ -427,6 +452,9 @@ def build(args):
 
     tx = pd.concat([legit, loans, look, fraud, cash], ignore_index=True)
     tx = tx[tx["ts"] < T0 + pd.Timedelta(days=D)]
+    if rot:   # у счёта нет операций до его открытия
+        reg_ts = T0 - pd.to_timedelta(pd.Series(tenure, index=cid), unit="D")
+        tx = tx[tx["ts"] >= tx["client_id"].map(reg_ts).values]
     for col in ["call_active", "screen_sharing", "remote_access_app"]:
         tx[col] = tx[col].fillna(False).astype(bool)
     tx = tx.sort_values("ts", kind="stable").reset_index(drop=True)
@@ -550,6 +578,8 @@ def main():
     ap.add_argument("--dropper-share", type=float, default=0.006)
     ap.add_argument("--lookalike-ratio", type=float, default=15, help="легитимных двойников на одну операцию фрода")
     ap.add_argument("--legit-big-share", type=float, default=0.04)
+    ap.add_argument("--dropper-life", type=float, default=12,
+                    help="медиана срока работы счёта дроппера в днях; 0: все дропперы активны весь период (первая версия)")
     ap.add_argument("--seed", type=int, default=42)
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
