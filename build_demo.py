@@ -6,6 +6,7 @@
 prequential-метрики трёх наборов признаков и результаты моделей дополнительных журналов.
 
 Запуск:  python build_demo.py --data data            # около 4 минут
+Сценарии и сравнение с правилами попадают на страницу, если перед сборкой запущены scenarios.py и rules.py.
 Результат: data/demo.html
 """
 import argparse
@@ -146,7 +147,16 @@ def main():
     # ежедневный фон: операций и мошеннических операций по дням проверочного периода
     dd = pd.DataFrame({"d": day[te], "f": isf})
     daily = dd.groupby("d").agg(ops=("f", "size"), frauds=("f", "sum")).reset_index()
-    data = {"base_value": r(base), "daily": daily.astype(int).to_dict(orient="records"), "test_start_day": int(day[te].min()), "totals": totals, "bins": bins, "queue": queue, "quality": quality, "aux": aux,
+    # сценарии по 17 видам и сравнение с правилами, если уже посчитаны (scenarios.py, rules.py)
+    extra = {}
+    for key, fn in [("scenarios", "scenarios.json"), ("rules", "rules_report.json")]:
+        if os.path.exists(f"{d}/{fn}"):
+            extra[key] = json.load(open(f"{d}/{fn}", encoding="utf-8"))
+    if "rules" in extra:
+        for mode in extra["rules"]["modes"].values():
+            mode["recall_by_type"] = {TYPE_RU.get(t, t): v for t, v in mode["recall_by_type"].items()}
+        extra["rules"]["cases_by_type"] = {TYPE_RU.get(t, t): v for t, v in extra["rules"]["cases_by_type"].items()}
+    data = {**extra, "base_value": r(base), "daily": daily.astype(int).to_dict(orient="records"), "test_start_day": int(day[te].min()), "totals": totals, "bins": bins, "queue": queue, "quality": quality, "aux": aux,
             "generation": gen, "type_ru": TYPE_RU}
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"), default=str).replace("</", "<\\/")
     with open(a.template, encoding="utf-8") as fh:

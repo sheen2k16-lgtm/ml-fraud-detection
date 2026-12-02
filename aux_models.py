@@ -50,7 +50,7 @@ def evaluate(name, X, y, ts, rule, seeds=(1, 2, 3), masks=None):
     return res
 
 
-def disputes_model(d, tx, clients):
+def disputes_model(d, tx, clients, return_data=False):
     """Ложные споры (FR-45). Настоящий спор оспаривает операцию, непохожую на поведение клиента;
     ложный оспаривает обычную операцию."""
     d = d.sort_values("dispute_ts").reset_index(drop=True)
@@ -74,10 +74,12 @@ def disputes_model(d, tx, clients):
         X[c] = m[c].astype("category")
     y = m["is_false_dispute"].astype(int).values
     rule = (X["prior_disputes"] + (1 - X["away_from_home"]) * (1 - X["foreign"])).values
+    if return_data:
+        return X, y, m["dispute_ts"], m
     return evaluate("disputes", X, y, m["dispute_ts"], rule)
 
 
-def applications_model(a):
+def applications_model(a, return_data=False):
     """Заявки дропперов и подставных лиц (FR-46). Совпадения телефона, устройства и адреса
     считаются только с более ранними заявками."""
     a = a.sort_values("ts").reset_index(drop=True)
@@ -92,10 +94,12 @@ def applications_model(a):
         X[c] = a[c].astype("category")
     y = a["is_fraud"].astype(int).values
     rule = (X["shared_total"] + 0.3 * a["age_band"].isin(["18-24", "25-34"]).astype(int)).values
+    if return_data:
+        return X, y, a["ts"], a
     return evaluate("applications", X, y, a["ts"], rule)
 
 
-def employee_model(e, clients):
+def employee_model(e, clients, return_data=False):
     """Внутреннее мошенничество (FR-47): действие сотрудника, нетипичное для его прошлого поведения."""
     e = e.sort_values("ts").reset_index(drop=True)
     e["one"] = 1
@@ -120,6 +124,8 @@ def employee_model(e, clients):
     X["action"] = e["action"].astype("category")
     y = e["is_fraud"].astype(int).values
     rule = (X["night"] + 0.5 * (e["action"] == "change_phone").astype(int)).values
+    if return_data:
+        return X, y, e["ts"], e
     res = evaluate("employee_actions", X, y, e["ts"], rule)
     # проверка на сотрудниках, которых модель не видела при обучении (около 40% сотрудников)
     unseen = (e["employee_id"].str[1:].astype(int) % 5).isin([1, 3]).values
@@ -131,7 +137,7 @@ def employee_model(e, clients):
     return res
 
 
-def atm_model(a):
+def atm_model(a, return_data=False):
     """Атаки на банкомат (FR-48): последовательность событий на одном терминале за последние 30 минут."""
     a = a.sort_values("ts").reset_index(drop=True)
     sus = ["unknown_usb_device", "dispense_without_transaction", "dispenser_reconnected", "tamper_sensor", "service_mode"]
@@ -152,6 +158,8 @@ def atm_model(a):
     y = a["is_attack"].astype(int).values
     rule = (a["event_type"].isin(["unknown_usb_device", "dispense_without_transaction", "dispenser_reconnected"]).astype(int)
             + 0.3 * X["night"]).values
+    if return_data:
+        return X, y, a["ts"], a
     return evaluate("atm_events", X, y, a["ts"], rule)
 
 

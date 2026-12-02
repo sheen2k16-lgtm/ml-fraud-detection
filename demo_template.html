@@ -193,6 +193,17 @@ h2 { font-family: var(--f-head); font-weight: 500; font-size: 17px; margin: 0; t
 .versions b { font-family: var(--f-head); font-size: 18px; color: var(--ink-2); line-height: 1.2 }
 .versions .now b { color: var(--trace) }
 .loading { color: var(--ink-2); padding: 40px 0 }
+.scgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px }
+.sc { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px }
+.sc-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start }
+.sc-no { font-family: var(--f-head); font-weight: 600; font-size: 22px; color: var(--ink-2); line-height: 1 }
+.sc h3 { font-family: var(--f-head); font-weight: 500; font-size: 15.5px; margin: 0; line-height: 1.3 }
+.sc .obj { font-size: 13px; color: var(--ink-2) }
+.sc .why { font-size: 14px; line-height: 1.5 }
+.sc .foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--grid-2); font-size: 12.5px; color: var(--ink-2) }
+.sc .src { font-size: 12px; color: var(--ink-2) }
+.linkbtn { border: 0; background: none; color: var(--trace); cursor: pointer; padding: 0; font-weight: 500 }
+details summary::marker { color: var(--ink-2) }
 @media (prefers-reduced-motion: no-preference) {
   .bar .tr i, .seismo .spike { transition: stroke .15s ease, width .25s ease }
   .seismo-draw .spike { animation: rise .6s ease-out both }
@@ -207,6 +218,7 @@ h2 { font-family: var(--f-head); font-weight: 500; font-size: 17px; margin: 0; t
     <path d="M6 17 H38" stroke="var(--decline)" stroke-width="1.6" stroke-dasharray="3 3"/>
   </svg>
   <a href="#queue" data-view="queue"><svg viewBox="0 0 24 24"><path d="M3 15h4l2-5 3 9 3-13 2 9h4"/></svg>Очередь</a>
+  <a href="#scenarios" data-view="scenarios"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h5"/><path d="M14 16l2 2 3-4"/></svg>Сценарии</a>
   <a href="#gates" data-view="gates"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="17" r="2"/></svg>Пороги</a>
   <a href="#quality" data-view="quality"><svg viewBox="0 0 24 24"><path d="M4 20V4M4 20h16"/><path d="M8 15l3-4 3 2 5-7"/></svg>Качество</a>
   <a href="#journals" data-view="journals"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>Журналы</a>
@@ -237,6 +249,14 @@ h2 { font-family: var(--f-head); font-weight: 500; font-size: 17px; margin: 0; t
       </div>
       <div class="sheet case" id="case" aria-live="polite"></div>
     </div>
+  </section>
+
+  <section id="v-scenarios" hidden>
+    <div class="head">
+      <div><h1>Сценарии по 17 видам</h1><p id="scsub">Для каждого вида мошенничества из ТЗ: что произошло, какое решение принял Decision Engine и почему. Показан лучший пример вида; рядом доля всех случаев вида, которая уходит на отказ или ручную проверку.</p></div>
+      <span class="synth">Синтетические данные</span>
+    </div>
+    <div class="scgrid" id="scgrid"></div>
   </section>
 
   <section id="v-gates" hidden>
@@ -281,6 +301,14 @@ h2 { font-family: var(--f-head); font-weight: 500; font-size: 17px; margin: 0; t
         <p class="small" style="margin:12px 0 0">Разброс между неделями большой: качество заметно зависит от того, какие схемы пришлись на неделю.</p></div>
       <div class="sheet pad"><h2>PR-AUC по неделям</h2><div class="sets"><span><i class="c-base"></i>Базовые</span><span><i class="c-net"></i>+ сеть получателей</span><span><i class="c-full"></i>+ растянутые схемы</span></div>
         <svg class="dumb" id="weeks" viewBox="0 0 520 230" role="img" aria-label="PR-AUC по неделям для трёх наборов признаков"></svg></div>
+    </div>
+    <div class="sheet pad" style="margin-top:18px" id="rulesblock" hidden>
+      <h2>Правила против ML</h2>
+      <p class="small" style="margin:4px 0 12px">Четырнадцать экспертных правил, написанных по описанию схем без подбора по меткам, против модели на тех же четырёх неделях. «Правила + ML»: к правилам добавляется 0,5% операций с наибольшим скором.</p>
+      <div class="twocol"><div><table class="qt" id="rtable"></table></div>
+        <div><div class="sets"><span><i style="background:var(--review)"></i>Только правила</span><span><i class="c-full"></i>Правила + ML</span></div>
+          <svg class="dumb" id="rdumb" viewBox="0 0 520 420" role="img" aria-label="Полнота по видам: правила и правила с ML"></svg></div></div>
+      <details style="margin-top:12px"><summary class="small" style="cursor:pointer">Какие правила использованы</summary><table class="qt" id="rlist" style="margin-top:8px"></table></details>
     </div>
     <div class="sheet pad" style="margin-top:18px">
       <h2>Что ловится, а что нет</h2>
@@ -413,7 +441,7 @@ function visible() {
 function renderSegs() {
   const c = { Decline: 0, Review: 0, MFA: 0 };
   D.queue.forEach(q => { const d = decOf(q); if (d in c) c[d]++; });
-  const segs = [["action", "Отказ и проверка", c.Decline + c.Review], ["Decline", "Отказ", c.Decline], ["Review", "Проверка", c.Review], ["MFA", "MFA", c.MFA], ["done", "Разобранные", Object.keys(marks).length]];
+  const segs = [["action", "Отказ и проверка", c.Decline + c.Review], ["Decline", "Отказ", c.Decline], ["Review", "Проверка", c.Review], ["MFA", "MFA", c.MFA], ["all", "Все", D.queue.length], ["done", "Разобранные", Object.keys(marks).length]];
   document.getElementById("segs").innerHTML = segs.map(([k, n, v]) => `<button type="button" data-f="${k}" aria-pressed="${filter === k}">${n}<b>${nf(v)}</b></button>`).join("");
 }
 function renderTally() {
@@ -601,6 +629,41 @@ function renderQuality() {
   const dumb = document.getElementById("dumb"); dumb.setAttribute("viewBox", `0 0 ${W2} ${H2}`); dumb.innerHTML = g;
 }
 
+/* ---------- сценарии ---------- */
+function renderScenarios() {
+  const el = document.getElementById("scgrid");
+  if (!D.scenarios) { el.innerHTML = `<p class="small">Сценарии не посчитаны. Запустите python scenarios.py --data data, затем пересоберите страницу.</p>`; return; }
+  const S = D.scenarios, inQueue = new Set(D.queue.map(q => q.id));
+  document.getElementById("scsub").textContent = `Для каждого вида мошенничества из ТЗ: что произошло, какое решение принято и почему. Пройдено ${S.passed} из ${S.total}: решение «Отказ» или «Ручная проверка». Показан лучший пример вида; внизу доля всех случаев вида, которая уходит на отказ или ручную проверку.`;
+  el.innerHTML = S.scenarios.map(s => {
+    const d = s.decision === "Review" ? "Review" : s.decision;
+    return `<article class="sheet sc"><div class="sc-top"><span class="sc-no">${s.number}</span><span class="dec dec-${d}">${esc(s.decision_ru)}</span></div>
+      <h3>${esc(s.name)}</h3><div class="src">${s.source === "журнал" ? "Журнал событий" : "Операция клиента"}</div>
+      <div class="obj">${esc(s.object)}</div><div class="why">${esc(s.reasons)}.</div>
+      <div class="foot"><span>Вид целиком: ${pc(s.type_stopped_or_reviewed)} из ${nf(s.type_cases)} ${s.type_cases % 10 === 1 && s.type_cases % 100 !== 11 ? "случая" : "случаев"}</span>
+      ${s.id && inQueue.has(s.id) ? `<button class="linkbtn" type="button" data-open="${esc(s.id)}">Открыть в очереди</button>` : ""}</div></article>`;
+  }).join("");
+}
+function renderRules() {
+  if (!D.rules) return;
+  document.getElementById("rulesblock").hidden = false;
+  const R = D.rules, M = R.modes, modes = [["rules", "Только правила"], ["rules_plus_ml", "Правила + ML"], ["ml_same_load", "Только ML при нагрузке правил"]];
+  document.getElementById("rtable").innerHTML = `<tr><th></th>${modes.map(([, n]) => `<th>${n}</th>`).join("")}</tr>` +
+    [["Нагрузка, операций в день", m => nf(m.flagged_per_day)], ["Доля трафика", m => nf(m.flagged_share_pct, 2) + "%"],
+     ["Поймано случаев", m => nf(m.frauds_caught_pct) + "%"], ["Поймано по сумме", m => nf(m.fraud_amount_caught_pct) + "%"], ["Точность", m => nf(m.precision_pct, 1) + "%"]]
+      .map(([n, f]) => `<tr><td>${n}</td>${modes.map(([k]) => `<td>${f(M[k])}</td>`).join("")}</tr>`).join("");
+  const names = Object.keys(R.cases_by_type).sort((a, b) => M.rules_plus_ml.recall_by_type[b] - M.rules_plus_ml.recall_by_type[a]);
+  const W = 520, rowH = 28, L = 190, Rr = 20, top = 22, H = top + names.length * rowH + 6, x = v => L + (W - L - Rr) * v;
+  let g = "";
+  [0, .5, 1].forEach(v => g += `<line x1="${x(v)}" x2="${x(v)}" y1="${top - 6}" y2="${H - 4}" stroke="var(--grid-2)"/><text class="ax" x="${x(v)}" y="${top - 10}" text-anchor="middle">${pc(v)}</text>`);
+  names.forEach((t, i) => { const yy = top + i * rowH + rowH / 2, a = M.rules.recall_by_type[t], b = M.rules_plus_ml.recall_by_type[t];
+    g += `<text x="0" y="${yy + 4}">${esc(t)}</text><line x1="${x(Math.min(a, b))}" x2="${x(Math.max(a, b))}" y1="${yy}" y2="${yy}" stroke="var(--grid)" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="${x(a)}" cy="${yy}" r="5" fill="var(--review)"><title>правила ${pc(a)}</title></circle><circle cx="${x(b)}" cy="${yy}" r="6" fill="var(--trace)" stroke="var(--sheet)" stroke-width="1.5"><title>правила + ML ${pc(b)}</title></circle>`; });
+  const svg = document.getElementById("rdumb"); svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.innerHTML = g;
+  document.getElementById("rlist").innerHTML = `<tr><th>Правило</th><th>Срабатываний</th><th>Точность</th></tr>` +
+    Object.entries(R.rules).map(([k, r]) => `<tr><td>${esc(r.description)} <span class="small">(${esc(r.target)})</span></td><td>${nf(r.hits)}</td><td>${nf(r.precision_pct, 1)}%</td></tr>`).join("");
+}
+
 /* ---------- журналы и устройство ---------- */
 const TRUST = {
   "Ложные споры": ["low", "Оптимистично: генератор делает ложные споры заметно непохожими на честные."],
@@ -638,7 +701,7 @@ function renderAbout() {
 }
 
 /* ---------- навигация и события ---------- */
-const VIEWS = ["queue", "gates", "quality", "journals", "about"];
+const VIEWS = ["queue", "scenarios", "gates", "quality", "journals", "about"];
 function route() {
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "queue";
   VIEWS.forEach(k => document.getElementById("v-" + k).hidden = k !== v);
@@ -666,6 +729,12 @@ function bind() {
   [["gDecline", "decline"], ["gReview", "review"], ["gMfa", "mfa"]].forEach(([id, k]) => document.getElementById(id).addEventListener("input", e => { st[k] = e.target.value / 10000; renderGates(); renderQueue(false); }));
   document.getElementById("presets").addEventListener("click", e => { const b = e.target.closest("[data-p]"); if (!b) return; [st.decline, st.review, st.mfa] = b.dataset.p.split(",").map(Number); renderGates(); renderQueue(false); });
   document.getElementById("perAnalyst").addEventListener("input", renderGates);
+  document.getElementById("scgrid").addEventListener("click", e => {
+    const b = e.target.closest("[data-open]"); if (!b) return;
+    const q = D.queue.find(x => x.id === b.dataset.open); if (!q) return;
+    filter = "all"; query = ""; document.getElementById("search").value = ""; sel = q.rank; location.hash = "#queue";
+    renderQueue(false); document.querySelector(`#list .row[data-r="${q.rank}"]`)?.scrollIntoView({ block: "center" });
+  });
   addEventListener("hashchange", route);
 }
 async function start() {
@@ -673,7 +742,7 @@ async function start() {
   catch (e) { document.getElementById("loading").textContent = "Данные не загрузились. Соберите страницу командой python build_demo.py --data data и откройте data/demo.html."; return; }
   document.getElementById("loading").hidden = true;
   document.getElementById("qsub").textContent = `Проверочный период: ${nf(D.totals.days)} дней, ${nf(D.totals.ops)} операций. В очереди ${nf(D.queue.length)} операций с наибольшим скором.`;
-  bind(); renderGates(); renderQuality(); renderJournals(); renderAbout(); route(); renderQueue(true);
+  bind(); renderGates(); renderQuality(); renderRules(); renderScenarios(); renderJournals(); renderAbout(); route(); renderQueue(true);
 }
 start();
 </script>
