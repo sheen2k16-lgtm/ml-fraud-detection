@@ -3,7 +3,3 @@ pandas>=2.1
 pyarrow>=14.0
 lightgbm>=4.1
 scikit-learn>=1.3
-# только для explain_serve.py
-onnx>=1.15
-onnxmltools>=1.12
-onnxruntime>=1.17

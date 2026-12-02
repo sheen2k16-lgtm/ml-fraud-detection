@@ -1,0 +1,4 @@
+# только для explain_serve.py: перевод модели в ONNX и замер задержки
+onnx>=1.15
+onnxmltools>=1.12
+onnxruntime>=1.17

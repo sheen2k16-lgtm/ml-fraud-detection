@@ -18,7 +18,7 @@
 | `check_data.py` | проверка выгрузки на соответствие формату входных данных |
 | `data_contract.md` | формат входных данных для выгрузки банка: таблицы, поля, требования, вопросы к банку |
 | `knowledge_base.md` | база знаний проекта: нормативная база РК, рынок, методы, стек |
-| `requirements.txt` | зависимости Python |
+| `requirements.txt`, `requirements-onnx.txt` | зависимости Python; ONNX отдельно, он нужен только `explain_serve.py` |
 
 Все данные синтетические: реальных клиентов, телефонов, карт и ИИН нет. Сгенерированные файлы (`data/`, `*.parquet`, `*.csv`) в репозиторий не коммитятся. Коммерческие и конфиденциальные документы (КП, договоры, данные банка) в репозиторий не кладутся.
 
@@ -42,7 +42,8 @@
 ### Как запустить
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt          # Python 3.11–3.13
+pip install -r requirements-onnx.txt     # только для explain_serve.py
 python generate.py --out data --seed 42   # около 15 секунд
 python check_data.py --data data          # проверка формата, несколько секунд
 python validate.py --data data            # около 1–2 минут
