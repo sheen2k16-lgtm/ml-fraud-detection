@@ -1,0 +1,23 @@
+# сгенерированные данные и отчёты
+synth/data/
+data/
+*.parquet
+*.csv
+!synth/sample/*.csv
+generation_report.json
+validation_report.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# IDE и ОС
+.vscode/
+.idea/
+.DS_Store
+
+# конфиденциальные материалы
+*.pdf
