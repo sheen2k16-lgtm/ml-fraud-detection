@@ -15,7 +15,7 @@ import lightgbm as lgb
 from sklearn.metrics import roc_auc_score, average_precision_score
 
 
-def features(tx, clients, watchlist, aux, labels=None):
+def features(tx, clients, watchlist, aux, labels=None, longterm=True):
     tx = tx.sort_values("ts").reset_index(drop=True)
     tx = tx.merge(clients[["client_id", "home_city", "segment", "age_band", "tenure_days"]], on="client_id", how="left")
     f = pd.DataFrame(index=tx.index)
@@ -116,7 +116,40 @@ def features(tx, clients, watchlist, aux, labels=None):
     f.loc[nrs.index, "new_recipients_30d"] = nrs["nr30"].values
     if labels is not None:
         network_features(tx, f, clients, labels)
+    if longterm:
+        longterm_features(tx, f)
     return tx, f
+
+
+def longterm_features(tx, f, win="14D"):
+    """Признаки растянутых схем (лжеинвестиции): серия растущих переводов и платежей на инвестплатформы.
+    Окно 14 дней: шаги схемы идут раз в 2–8 дней; более длинное окно хуже заполнено в начале периода."""
+    out = (tx["tx_type"] == "p2p_phone") | (tx["mcc_group"] == "investment")
+    o = tx.loc[out, ["client_id", "ts", "amount_kzt"]].copy()
+    o["inv"] = (tx.loc[out, "mcc_group"] == "investment").astype(int)
+    o["inv_foreign"] = (o["inv"] == 1) & tx.loc[out, "merchant_country"].notna() & (tx.loc[out, "merchant_country"] != "KZ")
+    o["inv_foreign"] = o["inv_foreign"].astype(int)
+
+    # рост суммы к предыдущему исходящему переводу клиента и длина серии роста (шаг больше 20%)
+    prev = o.groupby("client_id")["amount_kzt"].shift()
+    ratio = o["amount_kzt"] / prev
+    up = (ratio > 1.2).astype(int)
+    run_id = (up == 0).astype(int).groupby(o["client_id"]).cumsum()
+    streak = up.groupby([o["client_id"], run_id]).cumsum()
+    gap_days = (o["ts"] - o.groupby("client_id")["ts"].shift()).dt.total_seconds() / 86400
+    f["out_growth"] = np.nan
+    f.loc[o.index, "out_growth"] = np.log(ratio).values
+    f["out_up_streak"] = 0.0
+    f.loc[o.index, "out_up_streak"] = streak.values
+    f["out_gap_days"] = np.nan
+    f.loc[o.index, "out_gap_days"] = gap_days.values
+
+    # объём исходящих переводов и платежей на инвестплатформы за окно
+    os_ = o.sort_values(["client_id", "ts"], kind="stable")
+    g = os_.set_index("ts").groupby("client_id")
+    for col, src in [("out_sum_14d", "amount_kzt"), ("inv_cnt_14d", "inv"), ("inv_foreign_14d", "inv_foreign")]:
+        f[col] = 0.0
+        f.loc[os_.index, col] = g[src].rolling(win).sum().values
 
 
 def network_features(tx, f, clients, labels):
@@ -201,6 +234,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="data")
     ap.add_argument("--no-network", action="store_true", help="без признаков сети получателей и мерчантов (FR-49)")
+    ap.add_argument("--no-longterm", action="store_true", help="без признаков растянутых схем (лжеинвестиции)")
     a = ap.parse_args()
     tx = pd.read_parquet(f"{a.data}/transactions.parquet")
     clients = pd.read_parquet(f"{a.data}/clients.parquet")
@@ -209,7 +243,7 @@ def main():
     aux = {k: pd.read_parquet(f"{a.data}/{k}.parquet") for k in
            ["sim_events", "biometric_checks", "disputes", "applications", "employee_actions", "atm_events"]}
 
-    tx, X = features(tx, clients, watchlist, aux, None if a.no_network else labels)
+    tx, X = features(tx, clients, watchlist, aux, None if a.no_network else labels, longterm=not a.no_longterm)
     lab = tx[["tx_id"]].merge(labels[["tx_id", "report_ts"]], on="tx_id", how="left")
     truth = lab["report_ts"].notna() | tx["tx_id"].isin(labels["tx_id"])   # полная истина для оценки
     y_true = tx["tx_id"].isin(labels["tx_id"]).astype(int).values

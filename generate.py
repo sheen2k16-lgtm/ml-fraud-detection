@@ -142,6 +142,12 @@ def build(args):
         int_end = int_begin + np.clip(lognormal(rng, args.dropper_life, 0.5, len(drop_internal)), 2, 45)
         ext_begin, ext_end = life_windows(len(ext_droppers))
 
+    # новые легитимные клиенты: открывают счёт внутри периода, чтобы малый стаж не означал дроппера
+    new_legit = args.new_clients_share > 0
+    if new_legit:
+        newc = rng.choice(np.where(~is_dropper)[0], int(N * args.new_clients_share), replace=False)
+        tenure[newc] = -rng.integers(0, D - 5, len(newc))
+
     clients = pd.DataFrame({"client_id": cid, "segment": seg, "age_band": age, "home_city": home,
                             "tenure_days": tenure, "phone_id": phone, "primary_os": os_,
                             "registration_date": [start - timedelta(days=int(t)) for t in tenure]})
@@ -452,7 +458,7 @@ def build(args):
 
     tx = pd.concat([legit, loans, look, fraud, cash], ignore_index=True)
     tx = tx[tx["ts"] < T0 + pd.Timedelta(days=D)]
-    if rot:   # у счёта нет операций до его открытия
+    if rot or new_legit:   # у счёта нет операций до его открытия
         reg_ts = T0 - pd.to_timedelta(pd.Series(tenure, index=cid), unit="D")
         tx = tx[tx["ts"] >= tx["client_id"].map(reg_ts).values]
     for col in ["call_active", "screen_sharing", "remote_access_app"]:
@@ -580,6 +586,8 @@ def main():
     ap.add_argument("--legit-big-share", type=float, default=0.04)
     ap.add_argument("--dropper-life", type=float, default=12,
                     help="медиана срока работы счёта дроппера в днях; 0: все дропперы активны весь период (первая версия)")
+    ap.add_argument("--new-clients-share", type=float, default=0.05,
+                    help="доля легитимных клиентов, открывших счёт внутри периода; 0: таких нет (версии 1 и 2)")
     ap.add_argument("--seed", type=int, default=42)
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
