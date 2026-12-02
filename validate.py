@@ -3,6 +3,9 @@
 обучение на метках, известных на дату среза, оценка на полной истине.
 Цель: убедиться, что задача решаема, но не тривиальна, и что генератор не оставил утечек.
 
+Оценка двумя способами: одно разбиение (обучение дни 1–30, проверка 61–90) и prequential-валидация
+(--folds блоков по 7 дней в конце периода).
+
 Запуск:  python validate.py --data data               # с признаками сети получателей и мерчантов (FR-49)
          python validate.py --data data --no-network  # базовый вариант без них
 """
@@ -230,11 +233,55 @@ def vdr_at(score, y, amount, rate):
     return caught / total, (fp / tp if tp else float("inf"))
 
 
+def prequential(tx, X, labels, folds=4, block_days=7, delay_days=30, train_days=30, seed=1):
+    """Prequential-валидация (Fraud Detection Handbook, гл. 5): несколько проверочных блоков по block_days,
+    каждый следующий раньше предыдущего на block_days. Для каждого блока обучение на train_days дней,
+    закончившихся за delay_days до начала блока, на метках, известных к началу блока.
+    Задержка 30 дней вместо 7 из Handbook: медиана задержки сообщения о фроде в наборе 18 дней."""
+    lab = tx[["tx_id"]].merge(labels[["tx_id", "report_ts", "fraud_type"]], on="tx_id", how="left")
+    y_true = lab["fraud_type"].notna().astype(int).values
+    t0 = tx["ts"].min().normalize()
+    day = ((tx["ts"] - t0).dt.total_seconds() / 86400).values
+    last_day = int(np.ceil(day.max()))
+    rows, caught, total = [], {}, {}
+    for k in range(folds):
+        start = last_day - block_days * (k + 1)
+        te = (day >= start) & (day < start + block_days)
+        tr = (day >= start - delay_days - train_days) & (day < start - delay_days)
+        if tr.sum() == 0 or (start - delay_days - train_days) < 0:
+            break
+        y_known = (lab["report_ts"].notna() & (lab["report_ts"] <= t0 + pd.Timedelta(days=start))).astype(int).values
+        m = lgb.LGBMClassifier(n_estimators=300, learning_rate=0.05, num_leaves=31, min_child_samples=100,
+                               verbose=-1, random_state=seed).fit(X[tr], y_known[tr])
+        p = m.predict_proba(X[te])[:, 1]
+        yt = y_true[te]
+        v, fpr = vdr_at(p, yt, tx.loc[te, "amount_kzt"].values, 0.005)
+        rows.append({"test_days": [start + 1, start + block_days], "test_frauds": int(yt.sum()),
+                     "auc_roc": roc_auc_score(yt, p), "pr_auc": average_precision_score(yt, p),
+                     "vdr_at_0.5pct": v, "fp_per_fraud_at_0.5pct": fpr})
+        thr = np.sort(p)[::-1][max(1, int(len(p) * 0.005)) - 1]
+        ft = lab.loc[te, "fraud_type"].values
+        for t in pd.unique(ft[pd.notna(ft)]):
+            sel = ft == t
+            caught[t] = caught.get(t, 0) + int((p[sel] >= thr).sum())
+            total[t] = total.get(t, 0) + int(sel.sum())
+    df = pd.DataFrame(rows)
+    out = {"folds": len(rows), "block_days": block_days, "delay_days": delay_days, "train_days": train_days,
+           "per_fold": [{k: (round(v, 4) if isinstance(v, float) else v) for k, v in r.items()} for r in rows]}
+    for c in ["auc_roc", "pr_auc", "vdr_at_0.5pct", "fp_per_fraud_at_0.5pct"]:
+        out[f"{c}_mean"] = round(float(df[c].mean()), 4)
+        out[f"{c}_std"] = round(float(df[c].std()), 4)
+    out["recall_by_type_at_0.5pct_pooled"] = {t: {"recall": round(caught[t] / total[t], 3), "cases": total[t]}
+                                              for t in sorted(total)}
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="data")
     ap.add_argument("--no-network", action="store_true", help="без признаков сети получателей и мерчантов (FR-49)")
     ap.add_argument("--no-longterm", action="store_true", help="без признаков растянутых схем (лжеинвестиции)")
+    ap.add_argument("--folds", type=int, default=4, help="число блоков prequential-валидации по 7 дней; 0: не считать")
     a = ap.parse_args()
     tx = pd.read_parquet(f"{a.data}/transactions.parquet")
     clients = pd.read_parquet(f"{a.data}/clients.parquet")
@@ -285,6 +332,8 @@ def main():
     tx_ref = pd.DataFrame({"tx_id": tx["tx_id"], "foreign": X["foreign_ip"].astype(bool) | X["foreign_merchant"].astype(bool),
                            "away": X["away_from_home"].astype(bool)})
     res["aux_baselines_pr_auc"] = aux_baselines(aux, tx_ref)
+    if a.folds > 0:
+        res["prequential"] = prequential(tx, X, labels, folds=a.folds)
     print(json.dumps(res, ensure_ascii=False, indent=2))
     with open(f"{a.data}/validation_report.json", "w", encoding="utf-8") as fh:
         json.dump(res, fh, ensure_ascii=False, indent=2)
