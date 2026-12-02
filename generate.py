@@ -71,6 +71,97 @@ def lognormal(rng, median, sigma, size=None):
     return np.exp(np.log(median) + sigma * rng.standard_normal(size))
 
 
+def aux_journals_v2(args, tx, labels, cid, is_dropper, home, cities, all_atms, T0, D, disputes, employees, atm_events):
+    """Дополнительные журналы, версия 2: ложные споры похожи на честные, инсайдеров и атак больше,
+    легитимный «шум» похож на мошенничество. Отдельный генератор случайных чисел: операции,
+    метки и список подозреваемых не меняются."""
+    r = np.random.default_rng(args.seed + 1000)
+    N = len(cid)
+
+    def t_at(day, hour, minute=None):
+        minute = int(r.integers(0, 60)) if minute is None else minute
+        return T0 + pd.Timedelta(days=int(day), hours=int(hour), minutes=minute, seconds=int(r.integers(0, 60)))
+
+    def delay_days(n):        # срок до спора как у сообщений о фроде: логнормальный, медиана 12 дней
+        return np.clip(lognormal(r, 12, 0.9, n), 1, 120)
+
+    # споры: настоящие (по сообщённому фроду) оставляем; ложные и честные «не получил товар» пересоздаём
+    genuine = disputes[(disputes["is_false_dispute"] == 0) & (disputes["reason"] == "not_authorized")]
+    card_types = ["pos", "ecom", "atm_withdrawal", "qr_payment"]
+    legit = tx[(tx["is_fraud"] == 0) & tx["tx_type"].isin(card_types)]
+    abusers = r.choice(np.where(~is_dropper)[0], int(N * 0.015), replace=False)
+    pool = legit[legit["client_id"].isin(cid[abusers])]
+    picks = pd.concat([g.sample(min(len(g), int(r.integers(1, 4))), random_state=int(r.integers(0, 1e9)))
+                       for _, g in pool.groupby("client_id")])
+    reason = np.where(picks["tx_type"].isin(["pos", "ecom"]) & (r.random(len(picks)) < 0.3), "goods_not_received", "not_authorized")
+    false = pd.DataFrame({"tx_id": picks["tx_id"].values, "client_id": picks["client_id"].values,
+                          "dispute_ts": picks["ts"].values + pd.to_timedelta(delay_days(len(picks)), unit="D"),
+                          "reason": reason, "is_false_dispute": 1})
+    honest_tx = legit[legit["tx_type"].isin(["pos", "ecom"])].sample(400, random_state=args.seed + 1)
+    honest = pd.DataFrame({"tx_id": honest_tx["tx_id"].values, "client_id": honest_tx["client_id"].values,
+                           "dispute_ts": honest_tx["ts"].values + pd.to_timedelta(delay_days(len(honest_tx)), unit="D"),
+                           "reason": "goods_not_received", "is_false_dispute": 0})
+    disputes = pd.concat([genuine, false, honest], ignore_index=True)
+    disputes = disputes[disputes["dispute_ts"] < T0 + pd.Timedelta(days=D + 120)].reset_index(drop=True)
+
+    # сотрудники: ещё 12 инсайдеров в разных городах с обычной работой и умеренным мошенничеством,
+    # и 10 аудиторов с легитимными массовыми просмотрами днём
+    rows = []
+    for e in range(400, 412):
+        city = str(r.choice(cities))
+        for _ in range(int(r.integers(100, 300))):
+            rows.append({"ts": t_at(r.integers(0, D), r.integers(9, 19)), "employee_id": f"E{e:04d}", "branch_city": city,
+                         "action": str(r.choice(["view_client", "change_limit", "unblock_card", "reissue_card", "change_phone"],
+                                                p=[0.7, 0.1, 0.08, 0.08, 0.04])),
+                         "client_id": cid[int(r.integers(0, N))], "is_fraud": 0})
+        for _ in range(int(r.integers(2, 6))):      # серии мошеннических просмотров: несколько дней, по 5–15 клиентов
+            day = int(r.integers(0, D))
+            evening = r.random() < 0.4
+            for _ in range(int(r.integers(5, 16))):
+                hour = int(r.integers(18, 23)) if evening else int(r.integers(9, 19))
+                rows.append({"ts": t_at(day, hour), "employee_id": f"E{e:04d}", "branch_city": city, "action": "view_client",
+                             "client_id": cid[int(r.integers(0, N))], "is_fraud": 1})
+        for _ in range(int(r.integers(1, 4))):
+            rows.append({"ts": t_at(r.integers(0, D), r.integers(9, 21)), "employee_id": f"E{e:04d}", "branch_city": city,
+                         "action": "change_phone", "client_id": cid[int(r.integers(0, N))], "is_fraud": 1})
+    for e in range(420, 430):
+        city = str(r.choice(cities))
+        for _ in range(int(r.integers(3, 8))):       # проверки: 50–150 просмотров за день
+            day = int(r.integers(0, D))
+            for _ in range(int(r.integers(50, 150))):
+                rows.append({"ts": t_at(day, r.integers(9, 19)), "employee_id": f"E{e:04d}", "branch_city": city,
+                             "action": "view_client", "client_id": cid[int(r.integers(0, N))], "is_fraud": 0})
+    employees = pd.concat([employees, pd.DataFrame(rows)], ignore_index=True)
+
+    # банкоматы: ещё 30 атак с вариациями порядка, времени и состава; ночные работы инженеров с теми же событиями
+    rows = []
+    for _ in range(30):
+        term, d0 = str(r.choice(all_atms)), int(r.integers(0, D))
+        h0 = int(r.choice([0, 1, 2, 3, 4, 5])) if r.random() < 0.8 else int(r.integers(6, 24))
+        kind = str(r.choice(["jackpotting", "black_box"]))
+        base = ["service_mode", "unknown_usb_device"] if kind == "jackpotting" else ["tamper_sensor", "dispenser_reconnected"]
+        seq = [e for e in base if r.random() < 0.8] + ["dispense_without_transaction"] * int(r.integers(1, 4))
+        if r.random() < 0.3:
+            r.shuffle(seq)
+        minute = 0
+        for e in seq:
+            rows.append({"ts": t_at(d0, h0, minute=min(59, minute)), "terminal_id": term, "event_type": e,
+                         "is_attack": 1, "attack_type": kind})
+            minute += int(r.integers(2, 15))
+    for _ in range(60):
+        term, d0 = str(r.choice(all_atms)), int(r.integers(0, D))
+        h0 = int(r.choice([0, 1, 2, 3, 4, 22, 23]))
+        seq = ["service_mode", "unknown_usb_device", "dispense_without_transaction"]  # тестовая выдача после обновления ПО
+        minute = 0
+        for e in seq:
+            if r.random() < 0.85:
+                rows.append({"ts": t_at(d0, h0, minute=min(59, minute)), "terminal_id": term, "event_type": e,
+                             "is_attack": 0, "attack_type": None})
+            minute += int(r.integers(2, 15))
+    atm_events = pd.concat([atm_events, pd.DataFrame(rows)], ignore_index=True).sort_values("ts").reset_index(drop=True)
+    return disputes, employees, atm_events
+
+
 def build(args):
     rng = np.random.default_rng(args.seed)
     start = datetime(2026, 9, 1)
@@ -568,6 +659,10 @@ def build(args):
     wl["listed_ts"] = wl["report_ts"] + pd.to_timedelta(rng.uniform(1, 10, len(wl)), unit="D")
     watchlist = wl[["subject_id", "listed_ts"]].assign(source="antifraud_center_sim")
 
+    if args.aux_v2:
+        disputes, employees, atm_events = aux_journals_v2(args, tx, labels, cid, is_dropper, home, CITIES, all_atms,
+                                                          T0, D, disputes, employees, atm_events)
+
     tx_out = tx.drop(columns=["fraud_type", "is_fraud"])
     truth = pd.DataFrame({"client_id": cid[is_dropper], "dropper_group": drop_group[is_dropper]})
     aux = {"sim_events": pd.DataFrame(sim_rows), "biometric_checks": pd.DataFrame(bio_rows), "disputes": disputes,
@@ -586,6 +681,8 @@ def main():
     ap.add_argument("--legit-big-share", type=float, default=0.04)
     ap.add_argument("--dropper-life", type=float, default=12,
                     help="медиана срока работы счёта дроппера в днях; 0: все дропперы активны весь период (первая версия)")
+    ap.add_argument("--aux-v2", type=int, default=1,
+                    help="1: дополнительные журналы версии 2 (реалистичнее); 0: как в версиях 1–3")
     ap.add_argument("--new-clients-share", type=float, default=0.05,
                     help="доля легитимных клиентов, открывших счёт внутри периода; 0: таких нет (версии 1 и 2)")
     ap.add_argument("--seed", type=int, default=42)

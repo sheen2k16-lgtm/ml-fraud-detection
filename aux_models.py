@@ -30,8 +30,8 @@ def rolling_by(df, key, col, win):
     return pd.Series(vals, index=s.index).reindex(df.index)
 
 
-def evaluate(name, X, y, ts, rule, seeds=(1, 2, 3)):
-    tr, te = time_split(ts)
+def evaluate(name, X, y, ts, rule, seeds=(1, 2, 3), masks=None):
+    tr, te = masks if masks is not None else time_split(ts)
     res = {"rows": int(len(y)), "positives": int(y.sum()), "test_rows": int(te.sum()),
            "test_positives": int(y[te].sum()), "base_rate_test": round(float(y[te].mean()), 4),
            "rule_pr_auc": round(float(average_precision_score(y[te], rule[te])), 3)}
@@ -120,7 +120,15 @@ def employee_model(e, clients):
     X["action"] = e["action"].astype("category")
     y = e["is_fraud"].astype(int).values
     rule = (X["night"] + 0.5 * (e["action"] == "change_phone").astype(int)).values
-    return evaluate("employee_actions", X, y, e["ts"], rule)
+    res = evaluate("employee_actions", X, y, e["ts"], rule)
+    # проверка на сотрудниках, которых модель не видела при обучении (около 40% сотрудников)
+    unseen = (e["employee_id"].str[1:].astype(int) % 5).isin([1, 3]).values
+    u = evaluate("employee_actions", X, y, e["ts"], rule, masks=(~unseen, unseen))
+    res["unseen_employees"] = {k: u[k] for k in ["test_rows", "test_positives", "base_rate_test", "rule_pr_auc",
+                                                 "model_pr_auc", "model_pr_auc_std"] if k in u}
+    res["unseen_employees"]["insiders_train"] = int(e.loc[~unseen & (e["is_fraud"] == 1), "employee_id"].nunique())
+    res["unseen_employees"]["insiders_test"] = int(e.loc[unseen & (e["is_fraud"] == 1), "employee_id"].nunique())
+    return res
 
 
 def atm_model(a):
