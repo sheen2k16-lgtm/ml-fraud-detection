@@ -3,7 +3,8 @@
 обучение на метках, известных на дату среза, оценка на полной истине.
 Цель: убедиться, что задача решаема, но не тривиальна, и что генератор не оставил утечек.
 
-Запуск:  python validate.py --data data
+Запуск:  python validate.py --data data               # с признаками сети получателей и мерчантов (FR-49)
+         python validate.py --data data --no-network  # базовый вариант без них
 """
 import argparse
 import json
@@ -14,7 +15,7 @@ import lightgbm as lgb
 from sklearn.metrics import roc_auc_score, average_precision_score
 
 
-def features(tx, clients, watchlist, aux):
+def features(tx, clients, watchlist, aux, labels=None):
     tx = tx.sort_values("ts").reset_index(drop=True)
     tx = tx.merge(clients[["client_id", "home_city", "segment", "age_band", "tenure_days"]], on="client_id", how="left")
     f = pd.DataFrame(index=tx.index)
@@ -113,7 +114,55 @@ def features(tx, clients, watchlist, aux):
     nrs["nr30"] = nrs.set_index("ts").groupby("client_id")["nr"].rolling("30D").sum().values
     f["new_recipients_30d"] = 0.0
     f.loc[nrs.index, "new_recipients_30d"] = nrs["nr30"].values
+    if labels is not None:
+        network_features(tx, f, clients, labels)
     return tx, f
+
+
+def network_features(tx, f, clients, labels):
+    """Признаки сети получателей и мерчантов (ТЗ FR-49). Только из прошлого.
+    Субъект: получатель перевода или мерчант; переводы самому себе не считаются."""
+    subj = tx["recipient_id"].fillna(tx["merchant_id"]).where(tx["tx_type"] != "transfer_own")
+    has = subj.notna()
+    s = pd.DataFrame({"ts": tx["ts"], "subj": subj, "client_id": tx["client_id"]})[has]
+
+    # Счётчики только по скользящим окнам: накопительные счётчики с начала периода растут со временем,
+    # и в тесте их значения больше, чем при обучении (сдвиг распределения, а не сигнал).
+    # Плательщик «новый в окне», если не платил этому субъекту за предыдущие 7 дней.
+    prev = s.groupby(["subj", "client_id"])["ts"].shift()
+    new_pair = (prev.isna() | ((s["ts"] - prev) > pd.Timedelta(days=7))).astype(int)
+    ss = s.assign(np_=new_pair, one=1).sort_values(["subj", "ts"], kind="stable")
+    gs = ss.set_index("ts").groupby("subj")
+    for win, sfx in [("24h", "24h"), ("7D", "7d")]:
+        payers = gs["np_"].rolling(win).sum().values
+        cnt = gs["one"].rolling(win).sum().values
+        f[f"subj_payers_{sfx}"] = 0.0
+        f.loc[ss.index, f"subj_payers_{sfx}"] = payers
+        f[f"subj_tx_{sfx}"] = 0.0
+        f.loc[ss.index, f"subj_tx_{sfx}"] = cnt
+    # доля разных плательщиков среди операций за 7 дней: у дропперов и подменённых QR почти все плательщики разные
+    f["subj_payer_share_7d"] = (f["subj_payers_7d"] / f["subj_tx_7d"].replace(0, np.nan))
+    # рост числа плательщиков: последние 24 часа против среднего дня за неделю
+    f["subj_payers_spike"] = f["subj_payers_24h"] / (f["subj_payers_7d"] / 7 + 1)
+
+    # сообщения о фроде по субъекту, поступившие строго до операции (метки приходят с задержкой)
+    sj = pd.DataFrame({"tx_id": tx["tx_id"], "subj": subj})
+    ev = labels.dropna(subset=["report_ts"])[["tx_id", "report_ts"]].merge(sj, on="tx_id").dropna(subset=["subj"])
+    q = pd.DataFrame({"subj": s["subj"], "t": s["ts"].astype("datetime64[ns]"), "ev": 0, "row": s.index})
+    e = pd.DataFrame({"subj": ev["subj"], "t": ev["report_ts"].astype("datetime64[ns]"), "ev": 1, "row": -1})
+    allr = pd.concat([q, e], ignore_index=True).sort_values(["subj", "t", "ev"], kind="stable")  # при равенстве времени запрос раньше
+    allr["known"] = allr.groupby("subj")["ev"].cumsum()
+    qq = allr[allr["ev"] == 0]
+    f["subj_known_frauds"] = 0.0
+    f.loc[qq["row"].values, "subj_known_frauds"] = qq["known"].values
+    f["subj_has_known_fraud"] = (f["subj_known_frauds"] > 0).astype(int)
+    f["subj_known_fraud_rate_7d"] = f["subj_known_frauds"] / (f["subj_tx_7d"] + 1)
+
+    # получатель-клиент банка: стаж на момент операции; внешний счёт
+    ten = clients.set_index("client_id")["tenure_days"]
+    days_from_start = (tx["ts"] - tx["ts"].min().normalize()).dt.days
+    f["recipient_tenure_days"] = (tx["recipient_id"].map(ten) + days_from_start).where(tx["tx_type"] != "transfer_own")
+    f["recipient_external"] = tx["recipient_id"].fillna("").str.startswith("EXT_").astype(int)
 
 
 def aux_baselines(aux, tx_ref):
@@ -151,6 +200,7 @@ def vdr_at(score, y, amount, rate):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="data")
+    ap.add_argument("--no-network", action="store_true", help="без признаков сети получателей и мерчантов (FR-49)")
     a = ap.parse_args()
     tx = pd.read_parquet(f"{a.data}/transactions.parquet")
     clients = pd.read_parquet(f"{a.data}/clients.parquet")
@@ -159,7 +209,7 @@ def main():
     aux = {k: pd.read_parquet(f"{a.data}/{k}.parquet") for k in
            ["sim_events", "biometric_checks", "disputes", "applications", "employee_actions", "atm_events"]}
 
-    tx, X = features(tx, clients, watchlist, aux)
+    tx, X = features(tx, clients, watchlist, aux, None if a.no_network else labels)
     lab = tx[["tx_id"]].merge(labels[["tx_id", "report_ts"]], on="tx_id", how="left")
     truth = lab["report_ts"].notna() | tx["tx_id"].isin(labels["tx_id"])   # полная истина для оценки
     y_true = tx["tx_id"].isin(labels["tx_id"]).astype(int).values
