@@ -1,0 +1,679 @@
+<title>Сейсмограф смены</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@400;500;600;700&family=Golos+Text:wght@400;500;600&display=swap">
+<style>
+/* Концепция «Сейсмограф смены»: лента риска во всю ширину как главный элемент; слева рейка разделов,
+   под лентой очередь и дело по операции. Всё выровнено влево, один яркий элемент, остальное спокойно. */
+:root {
+  --paper: #edf0ee; --sheet: #f8faf8; --ink: #16231f; --ink-2: #51615b; --grid: #d3dbd6; --grid-2: #e3e8e5;
+  --trace: #0e6f78; --trace-soft: #d4ebeb;
+  --approve: #2e7d5b; --approve-soft: #dceee5; --mfa: #4e5da8; --mfa-soft: #e2e5f4;
+  --review: #b06c0c; --review-soft: #f6e8cf; --decline: #b3261e; --decline-soft: #f7dcd9;
+  --f-head: "Geologica", "Golos Text", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Golos Text", "Segoe UI", system-ui, sans-serif;
+  --rail: 76px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #0e1513; --sheet: #151e1b; --ink: #e3ebe7; --ink-2: #98a9a2; --grid: #2a3732; --grid-2: #1e2925;
+  --trace: #5cc6cb; --trace-soft: #173436;
+  --approve: #6fcf9f; --approve-soft: #173328; --mfa: #9fadf2; --mfa-soft: #1f2545;
+  --review: #f0b35c; --review-soft: #3a2c13; --decline: #ff8d82; --decline-soft: #401c19; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --paper: #0e1513; --sheet: #151e1b; --ink: #e3ebe7; --ink-2: #98a9a2; --grid: #2a3732; --grid-2: #1e2925;
+  --trace: #5cc6cb; --trace-soft: #173436;
+  --approve: #6fcf9f; --approve-soft: #173328; --mfa: #9fadf2; --mfa-soft: #1f2545;
+  --review: #f0b35c; --review-soft: #3a2c13; --decline: #ff8d82; --decline-soft: #401c19; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--paper); color: var(--ink); font-family: var(--f-body); font-size: 14.5px; line-height: 1.5;
+  font-variant-numeric: tabular-nums }
+button, input { font: inherit; color: inherit }
+:focus-visible { outline: 2px solid var(--trace); outline-offset: 2px }
+
+/* рейка разделов */
+.rail { position: fixed; left: 0; top: 0; bottom: 0; width: calc(var(--rail) + env(safe-area-inset-left, 0px));
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) 0 16px env(safe-area-inset-left, 0px);
+  background: var(--sheet); border-right: 1px solid var(--grid); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 5 }
+.mark { width: 44px; height: 44px; margin-bottom: 14px }
+.rail a { width: 64px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px; border-radius: 10px;
+  color: var(--ink-2); text-decoration: none; font-size: 11px; line-height: 1.2; text-align: center }
+.rail a svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+.rail a:hover { color: var(--ink); background: var(--grid-2) }
+.rail a[aria-current="page"] { color: var(--trace); background: var(--trace-soft) }
+.shell { margin-left: calc(var(--rail) + env(safe-area-inset-left, 0px));
+  padding-left: 28px; padding-right: max(20px, env(safe-area-inset-right, 0px)); padding-block: 22px 48px; max-width: 1480px }
+@media (max-width: 760px) {
+  .rail { top: auto; right: 0; width: auto; height: auto; flex-direction: row; justify-content: space-around; border-right: 0;
+    border-top: 1px solid var(--grid); padding: 6px max(8px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 6px) max(8px, env(safe-area-inset-left, 0px)) }
+  .mark { display: none }
+  .rail a { width: auto; flex: 1; font-size: 10px; padding: 6px 2px }
+  .shell { margin-left: 0; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) }
+}
+
+/* шапка раздела */
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 18px }
+h1 { font-family: var(--f-head); font-weight: 600; font-size: clamp(22px, 2.6vw, 30px); line-height: 1.15; margin: 0; letter-spacing: -.01em; text-wrap: balance }
+.head p { margin: 6px 0 0; color: var(--ink-2); max-width: 70ch }
+.synth { font-size: 12.5px; color: var(--review); border: 1px solid currentColor; border-radius: 6px; padding: 3px 9px; white-space: nowrap }
+h2 { font-family: var(--f-head); font-weight: 500; font-size: 17px; margin: 0; text-wrap: balance }
+.small { font-size: 12.5px; color: var(--ink-2) }
+.sheet { background: var(--sheet); border: 1px solid var(--grid); border-radius: 14px }
+
+/* лента риска */
+.seismo { padding: 14px 16px 10px; margin-bottom: 18px; position: relative }
+.seismo-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 20px; margin-bottom: 6px }
+.seis-scroll { overflow-x: auto }
+.seismo svg { width: 100%; min-width: 680px; height: auto; display: block; overflow: visible }
+.seismo .gridline { stroke: var(--grid-2); stroke-width: 1 }
+.seismo .axis { fill: var(--ink-2); font-size: 11px; font-family: var(--f-body) }
+.seismo .gate { stroke-width: 1.2; stroke-dasharray: 5 4 }
+.seismo .gate-l { font-size: 11px; font-weight: 600; font-family: var(--f-body) }
+.seismo .spike { stroke-width: 1.4; stroke-linecap: round }
+.seismo .hit { stroke: transparent; stroke-width: 7; cursor: pointer }
+.seismo .sel { stroke: var(--ink); stroke-width: 2.4 }
+.seismo .vol { fill: var(--trace-soft) }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--ink-2) }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px }
+
+/* очередь и дело */
+.desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 18px; align-items: start }
+@media (max-width: 1080px) { .desk { grid-template-columns: 1fr } }
+.qtools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--grid) }
+.seg { display: inline-flex; background: var(--grid-2); border-radius: 9px; padding: 3px; gap: 2px; flex-wrap: wrap }
+.seg button { border: 0; background: none; padding: 5px 10px; border-radius: 7px; cursor: pointer; color: var(--ink-2); font-size: 13px }
+.seg button[aria-pressed="true"] { background: var(--sheet); color: var(--ink); box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 14%, transparent) }
+.seg b { font-weight: 600; margin-left: 4px }
+.search { flex: 1; min-width: 140px; border: 1px solid var(--grid); background: var(--paper); border-radius: 8px; padding: 6px 10px }
+.tally { font-size: 12.5px; color: var(--ink-2); padding: 8px 14px; border-bottom: 1px solid var(--grid); display: flex; gap: 14px; flex-wrap: wrap }
+.tally b { color: var(--ink); font-weight: 600 }
+.list { max-height: 64vh; overflow: auto }
+.row { display: grid; grid-template-columns: 4px 3.9rem minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 9px 14px 9px 0;
+  border-bottom: 1px solid var(--grid-2); cursor: pointer }
+.row:hover { background: var(--grid-2) }
+.row[aria-selected="true"] { background: var(--trace-soft) }
+.stripe { align-self: stretch; border-radius: 0 3px 3px 0 }
+.row .time { font-size: 12.5px; color: var(--ink-2); line-height: 1.25 }
+.row .what { min-width: 0 }
+.row .what div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.row .what div:last-child { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.row .amt { text-align: right; font-weight: 500 }
+.row .amt small { display: block; font-weight: 400; font-size: 12px; color: var(--ink-2) }
+.mark-done { font-size: 11.5px; border-radius: 5px; padding: 0 6px; margin-left: 6px }
+.dec { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; border-radius: 7px; padding: 3px 9px; white-space: nowrap }
+.dec::before { content: ""; width: 7px; height: 7px; border-radius: 50% }
+.dec-Decline { color: var(--decline); background: var(--decline-soft) } .dec-Decline::before { background: var(--decline) }
+.dec-Review { color: var(--review); background: var(--review-soft) } .dec-Review::before { background: var(--review) }
+.dec-MFA { color: var(--mfa); background: var(--mfa-soft) } .dec-MFA::before { background: var(--mfa) }
+.dec-Approve { color: var(--approve); background: var(--approve-soft) } .dec-Approve::before { background: var(--approve) }
+
+.case { padding: 20px 22px 22px }
+.case-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap }
+.amount { font-family: var(--f-head); font-weight: 600; font-size: clamp(28px, 3.4vw, 40px); line-height: 1; letter-spacing: -.02em }
+.amount span { font-size: .5em; font-weight: 500; color: var(--ink-2); margin-left: 4px }
+.verdict { font-size: 15.5px; line-height: 1.55; margin: 14px 0 16px; max-width: 62ch }
+.verdict b { font-weight: 600 }
+.parties { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 18px; padding: 12px 0; border-top: 1px solid var(--grid-2); border-bottom: 1px solid var(--grid-2) }
+@media (max-width: 520px) { .parties { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.parties div { min-width: 0; overflow-wrap: anywhere }
+.parties .k { font-size: 12px; color: var(--ink-2) }
+.sec-title { margin: 18px 0 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap }
+.wf { width: 100%; height: auto; display: block; overflow: visible }
+.wf text { font-family: var(--f-body); font-size: 12.5px; fill: var(--ink) }
+.wf .sub { fill: var(--ink-2); font-size: 11.5px }
+.wf .zero { stroke: var(--grid) }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px }
+.fact { border: 1px solid var(--grid-2); border-radius: 9px; padding: 8px 10px; font-size: 12.5px; color: var(--ink-2) }
+.fact b { display: block; color: var(--ink); font-size: 14.5px; font-weight: 600 }
+.fact.hot { border-color: color-mix(in srgb, var(--decline) 45%, var(--grid)) }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; align-items: center }
+.btn { border: 1px solid var(--grid); background: var(--sheet); border-radius: 9px; padding: 8px 14px; cursor: pointer; font-weight: 500 }
+.btn:hover { border-color: var(--ink-2) }
+.presets .btn[aria-pressed="true"] { border-color: var(--trace); color: var(--trace); background: var(--trace-soft) }
+.btn.fraud { border-color: var(--decline); color: var(--decline) }
+.btn.legit { border-color: var(--approve); color: var(--approve) }
+.btn[aria-pressed="true"].fraud { background: var(--decline); color: var(--sheet) }
+.btn[aria-pressed="true"].legit { background: var(--approve); color: var(--sheet) }
+.reveal { margin-top: 12px; font-size: 13.5px; padding: 10px 12px; border-radius: 9px; background: var(--grid-2) }
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--ink-2) }
+.switch input { accent-color: var(--trace); width: 16px; height: 16px }
+
+/* пороги */
+.gates { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; align-items: start }
+@media (max-width: 1080px) { .gates { grid-template-columns: 1fr } }
+.curve { width: 100%; height: auto; display: block; overflow: visible }
+.curve text { font-family: var(--f-body); font-size: 11.5px; fill: var(--ink-2) }
+.ctrl { padding: 18px 20px; display: flex; flex-direction: column; gap: 16px }
+.presets { display: flex; gap: 8px; flex-wrap: wrap }
+.slider label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px }
+.slider input[type=range] { width: 100% }
+.slider .val { font-family: var(--f-head); font-weight: 600; font-size: 18px }
+#gDecline { accent-color: var(--decline) } #gReview { accent-color: var(--review) } #gMfa { accent-color: var(--mfa) }
+.ledger { width: 100%; border-collapse: collapse; font-size: 13.5px }
+.ledger th { text-align: right; font-weight: 500; color: var(--ink-2); font-size: 12.5px; padding: 6px 8px; border-bottom: 1px solid var(--grid) }
+.ledger th:first-child, .ledger td:first-child { text-align: left }
+.ledger td { text-align: right; padding: 8px; border-bottom: 1px solid var(--grid-2) }
+.numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px }
+.numbers .n { padding: 14px 16px }
+.numbers .v { font-family: var(--f-head); font-weight: 600; font-size: 28px; line-height: 1.1; margin-top: 2px }
+.cap { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--ink-2) }
+.cap input { width: 4.6rem; border: 1px solid var(--grid); background: var(--paper); border-radius: 7px; padding: 4px 8px }
+.bars { display: flex; flex-direction: column; gap: 7px }
+.bar { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) 3rem; gap: 10px; align-items: center; font-size: 13px }
+.bar .tr { height: 10px; background: var(--grid-2); border-radius: 5px; overflow: hidden }
+.bar .tr i { display: block; height: 100%; background: var(--trace); border-radius: 5px }
+.bar .p { text-align: right; font-weight: 600 }
+@media (max-width: 520px) { .bar { grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) 2.6rem } }
+
+/* качество, журналы, о данных */
+.twocol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 18px; align-items: start }
+.pad { padding: 18px 20px }
+.dumb { width: 100%; height: auto; display: block; overflow: visible }
+.dumb text { font-family: var(--f-body); font-size: 12.5px; fill: var(--ink) }
+.dumb .ax { fill: var(--ink-2); font-size: 11px }
+.sets { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); margin: 6px 0 10px }
+.sets i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px }
+.c-base { background: var(--ink-2) } .c-net { background: var(--mfa) } .c-full { background: var(--trace) }
+.qt { width: 100%; border-collapse: collapse; font-size: 13.5px }
+.qt th { font-weight: 500; color: var(--ink-2); font-size: 12.5px; text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--grid) }
+.qt td { text-align: right; padding: 9px 8px; border-bottom: 1px solid var(--grid-2) }
+.qt th:first-child, .qt td:first-child { text-align: left }
+.qt .best { font-weight: 600; color: var(--trace) }
+.journals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 18px }
+.journal { padding: 18px 20px }
+.journal p { margin: 6px 0 12px; color: var(--ink-2); font-size: 13.5px }
+.bullet { width: 100%; height: auto; display: block; overflow: visible }
+.bullet text { font-family: var(--f-body); font-size: 11.5px; fill: var(--ink-2) }
+.trust { font-size: 13px; margin-top: 12px; padding-left: 10px; border-left: 3px solid }
+.trust.ok { border-color: var(--approve) } .trust.mid { border-color: var(--review) } .trust.low { border-color: var(--decline) }
+.prose { max-width: 70ch } .prose p { margin: 0 0 12px }
+.flow { width: 100%; height: auto; display: block }
+.flow text { font-family: var(--f-body); font-size: 13px; fill: var(--ink) }
+.flow .s { fill: var(--ink-2); font-size: 11.5px }
+.versions { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); gap: 10px 12px; margin-top: 8px }
+.versions b { font-family: var(--f-head); font-size: 18px; color: var(--ink-2); line-height: 1.2 }
+.versions .now b { color: var(--trace) }
+.loading { color: var(--ink-2); padding: 40px 0 }
+@media (prefers-reduced-motion: no-preference) {
+  .bar .tr i, .seismo .spike { transition: stroke .15s ease, width .25s ease }
+  .seismo-draw .spike { animation: rise .6s ease-out both }
+  @keyframes rise { from { stroke-dashoffset: 40; stroke-dasharray: 40 } to { stroke-dashoffset: 0; stroke-dasharray: 40 } }
+}
+</style>
+
+<nav class="rail" aria-label="Разделы">
+  <svg class="mark" viewBox="0 0 44 44" role="img" aria-label="Сейсмограф смены">
+    <rect x="1" y="1" width="42" height="42" rx="11" fill="var(--trace-soft)"/>
+    <path d="M6 27 H14 L17 21 L20 32 L24 10 L27 27 H38" fill="none" stroke="var(--trace)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M6 17 H38" stroke="var(--decline)" stroke-width="1.6" stroke-dasharray="3 3"/>
+  </svg>
+  <a href="#queue" data-view="queue"><svg viewBox="0 0 24 24"><path d="M3 15h4l2-5 3 9 3-13 2 9h4"/></svg>Очередь</a>
+  <a href="#gates" data-view="gates"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="17" r="2"/></svg>Пороги</a>
+  <a href="#quality" data-view="quality"><svg viewBox="0 0 24 24"><path d="M4 20V4M4 20h16"/><path d="M8 15l3-4 3 2 5-7"/></svg>Качество</a>
+  <a href="#journals" data-view="journals"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>Журналы</a>
+  <a href="#about" data-view="about"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><circle cx="19" cy="12" r="2"/><path d="M7 11l3-4M7 13l3 4M14 7l3 4M14 17l3-4"/></svg>Устройство</a>
+</nav>
+
+<div class="shell">
+  <div class="loading" id="loading">Загружаю данные смены…</div>
+
+  <section id="v-queue" hidden>
+    <div class="head">
+      <div><h1>Смена аналитика</h1><p id="qsub">Подозрительные операции проверочного периода и решения Decision Engine.</p></div>
+      <span class="synth">Синтетические данные</span>
+    </div>
+    <div class="sheet seismo" id="seismo">
+      <div class="seismo-top"><h2>Лента риска</h2>
+        <div class="legend"><span><i style="background:var(--decline)"></i>Отказ</span><span><i style="background:var(--review)"></i>Ручная проверка</span><span><i style="background:var(--mfa)"></i>MFA</span><span class="small">Высота всплеска: скор модели. Пунктир: пороги.</span></div></div>
+      <div class="seis-scroll"><svg id="seis" viewBox="0 0 1000 200" role="img" aria-label="Скор подозрительных операций по времени с порогами решений"></svg></div>
+    </div>
+    <div class="desk">
+      <div class="sheet">
+        <div class="qtools">
+          <div class="seg" role="group" aria-label="Фильтр по решению" id="segs"></div>
+          <input class="search" id="search" type="search" placeholder="Номер операции или клиента" aria-label="Поиск операции">
+        </div>
+        <div class="tally" id="tally"></div>
+        <div class="list" id="list" role="listbox" aria-label="Очередь операций"></div>
+      </div>
+      <div class="sheet case" id="case" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section id="v-gates" hidden>
+    <div class="head">
+      <div><h1>Пороги решений</h1><p>Decision Engine раскладывает операции по доле трафика: верхушка по скору получает отказ, следующий слой ручную проверку, затем MFA. Двигайте пороги и смотрите, сколько мошенничества останавливается и какой ценой. Доли применяются прямо к проверочному периоду; в эксплуатации пороги подбираются на прошлом периоде, и цифры немного отличаются.</p></div>
+      <span class="synth">Синтетические данные</span>
+    </div>
+    <div class="numbers" id="gnums"></div>
+    <div class="gates">
+      <div class="sheet pad">
+        <div class="sec-title" style="margin-top:0"><h2>Сколько мошенничества ловит каждый процент трафика</h2></div>
+        <svg class="curve" id="curve" viewBox="0 0 640 330" role="img" aria-label="Доля пойманной суммы мошенничества в зависимости от доли отмеченных операций"></svg>
+        <p class="small" style="margin:8px 0 0">Кривая показывает накопленную долю суммы мошенничества среди операций с наибольшим скором. Цветные зоны: какое решение получает этот слой трафика.</p>
+      </div>
+      <div class="sheet ctrl">
+        <div><div class="small" style="margin-bottom:6px">Примеры политик, с банком не согласованы</div>
+          <div class="presets" id="presets"></div></div>
+        <div class="slider"><label for="gDecline"><span class="dec dec-Decline">Отказ</span><span class="val" id="vDecline"></span></label>
+          <input type="range" id="gDecline" min="0" max="50" step="1"><div class="small">от 0 до 0,5% операций</div></div>
+        <div class="slider"><label for="gReview"><span class="dec dec-Review">Ручная проверка</span><span class="val" id="vReview"></span></label>
+          <input type="range" id="gReview" min="0" max="200" step="1"><div class="small">от 0 до 2% операций</div></div>
+        <div class="slider"><label for="gMfa"><span class="dec dec-MFA">MFA</span><span class="val" id="vMfa"></span></label>
+          <input type="range" id="gMfa" min="0" max="500" step="5"><div class="small">от 0 до 5% операций</div></div>
+        <div class="cap"><label for="perAnalyst">Проверок на аналитика в смену</label><input type="number" id="perAnalyst" min="5" max="500" step="5" value="50"><span id="analysts"></span></div>
+        <div class="small">Норму проверок задаёте вы; это допущение для расчёта.</div>
+      </div>
+    </div>
+    <div class="twocol" style="margin-top:18px">
+      <div class="sheet pad"><h2 style="margin-bottom:10px">Решения за проверочный период</h2><table class="ledger" id="ledger"></table></div>
+      <div class="sheet pad"><h2>Что останавливается отказом и ручной проверкой</h2>
+        <p class="small" style="margin:4px 0 12px">MFA сюда не входит: при социальной инженерии жертва сама подтверждает операцию.</p><div class="bars" id="gtypes"></div></div>
+    </div>
+  </section>
+
+  <section id="v-quality" hidden>
+    <div class="head">
+      <div><h1>Качество модели</h1><p>Четыре проверочные недели. Для каждой модель обучается на 30 днях, закончившихся за 30 дней до неё, только на тех метках, о которых банк к тому моменту уже знал.</p></div>
+      <span class="synth">Синтетические данные</span>
+    </div>
+    <div class="twocol">
+      <div class="sheet pad"><h2 style="margin-bottom:10px">Три набора признаков</h2><table class="qt" id="qt"></table>
+        <p class="small" style="margin:12px 0 0">Разброс между неделями большой: качество заметно зависит от того, какие схемы пришлись на неделю.</p></div>
+      <div class="sheet pad"><h2>PR-AUC по неделям</h2><div class="sets"><span><i class="c-base"></i>Базовые</span><span><i class="c-net"></i>+ сеть получателей</span><span><i class="c-full"></i>+ растянутые схемы</span></div>
+        <svg class="dumb" id="weeks" viewBox="0 0 520 230" role="img" aria-label="PR-AUC по неделям для трёх наборов признаков"></svg></div>
+    </div>
+    <div class="sheet pad" style="margin-top:18px">
+      <h2>Что ловится, а что нет</h2>
+      <div class="sets"><span><i class="c-base"></i>Базовые признаки</span><span><i class="c-net"></i>+ сеть получателей</span><span><i class="c-full"></i>+ растянутые схемы</span></div>
+      <svg class="dumb" id="dumb" viewBox="0 0 900 520" role="img" aria-label="Полнота по видам мошенничества для трёх наборов признаков"></svg>
+      <p class="small" style="margin:8px 0 0">Полнота при 0,5% вмешательств, суммарно по четырём неделям. В скобках число случаев; при числе меньше 20 один случай сдвигает полноту на 5–11 пунктов.</p>
+    </div>
+  </section>
+
+  <section id="v-journals" hidden>
+    <div class="head">
+      <div><h1>Журналы</h1><p>Отдельные модели для событий, которые не являются операциями клиента. Шкала у всех одна: PR-AUC от 0 до 1; правее значит лучше.</p></div>
+      <span class="synth">Синтетические данные</span>
+    </div>
+    <div class="journals" id="journals"></div>
+  </section>
+
+  <section id="v-about" hidden>
+    <div class="head"><div><h1>Как это устроено</h1><p>Путь операции от события в банке до решения и до очереди аналитика.</p></div><span class="synth">Синтетические данные</span></div>
+    <div class="sheet pad" style="margin-bottom:18px;overflow-x:auto">
+      <svg class="flow" viewBox="0 0 980 250" role="img" aria-label="Схема конвейера: операции, признаки, модель, объяснение, Decision Engine, очередь">
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink-2)"/></marker></defs>
+        <g stroke="var(--grid)" fill="var(--sheet)">
+          <rect x="10" y="40" width="140" height="70" rx="10"/><rect x="200" y="20" width="170" height="110" rx="10"/>
+          <rect x="420" y="40" width="130" height="70" rx="10" fill="var(--trace-soft)" stroke="var(--trace)"/>
+          <rect x="600" y="40" width="160" height="70" rx="10"/><rect x="810" y="40" width="160" height="70" rx="10"/>
+          <rect x="10" y="165" width="140" height="64" rx="10"/><rect x="420" y="165" width="130" height="64" rx="10"/>
+        </g>
+        <g stroke="var(--ink-2)" stroke-width="1.4" fill="none" marker-end="url(#ah)">
+          <path d="M150 75H198"/><path d="M370 75H418"/><path d="M550 75H598"/><path d="M760 75H808"/><path d="M150 197H418"/><path d="M550 197H690V112"/>
+        </g>
+        <text x="24" y="70">Операции</text><text class="s" x="24" y="90">карты, переводы, QR</text>
+        <text x="214" y="46">Признаки</text><text class="s" x="214" y="68">клиент и устройство: 32</text><text class="s" x="214" y="88">сеть получателей: 11</text><text class="s" x="214" y="108">растянутые схемы: 6</text>
+        <text x="434" y="70">Модель</text><text class="s" x="434" y="90">LightGBM, ONNX</text>
+        <text x="614" y="70">Decision Engine</text><text class="s" x="614" y="90">пороги и списки</text>
+        <text x="824" y="70">Очередь</text><text class="s" x="824" y="90">дело и причины</text>
+        <text x="24" y="192">Журналы</text><text class="s" x="24" y="212">споры, заявки, сотрудники</text>
+        <text x="434" y="192">Модели журналов</text><text class="s" x="434" y="212">4 отдельные модели</text>
+        <text class="s" x="610" y="150">причины решения: SHAP</text>
+      </svg>
+    </div>
+    <div class="twocol">
+      <div class="sheet pad prose" id="about"></div>
+      <div class="sheet pad"><h2>Версии синтетики</h2>
+        <div class="versions">
+          <b>1</b><span>Весь фрод шёл на одни и те же счета дропперов; сетевые признаки давали нереалистичные 90–97%.</span>
+          <b>2</b><span>Счета дропперов работают около 12 дней и сменяются.</span>
+          <b>3</b><span>5% легитимных клиентов открывают счёт внутри периода, поэтому малый стаж больше не выдаёт дроппера.</span>
+          <div class="now" style="display:contents"><b>4</b><span>Журналы стали реалистичнее: ложные споры по всем карточным операциям, 15 инсайдеров, около 34 атак на банкоматы. Эта версия показана здесь.</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const INLINE = /*__DATA__*/null;
+const nf = (x, d = 0) => x == null || Number.isNaN(+x) ? "–" : Number(x).toLocaleString("ru-RU", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pc = (x, d = 0) => nf(100 * x, d) + "%";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const DEC = { Decline: "Отказ", Review: "Ручная проверка", MFA: "MFA", Approve: "Одобрено" };
+const VAR = { Decline: "var(--decline)", Review: "var(--review)", MFA: "var(--mfa)", Approve: "var(--approve)" };
+const PRESETS = [["Мягкая", .0002, .002, .005], ["Пример по умолчанию", .0005, .003, .01], ["Жёсткая", .001, .006, .02]];
+let D, sel = 0, filter = "action", query = "";
+const st = { decline: .0005, review: .003, mfa: .01 };
+const marks = {};
+try { Object.assign(marks, JSON.parse(localStorage.getItem("seismo-marks") || "{}")); } catch (e) {}
+const saveMarks = () => { try { localStorage.setItem("seismo-marks", JSON.stringify(marks)); } catch (e) {} };
+
+function decide(share) {
+  if (share <= st.decline) return "Decline";
+  if (share <= st.decline + st.review) return "Review";
+  if (share <= st.decline + st.review + st.mfa) return "MFA";
+  return "Approve";
+}
+const decOf = q => decide((q.rank + 1) / D.totals.ops);
+function scoreAt(share) {   // скор на границе доли трафика
+  let acc = 0;
+  for (const b of D.bins) { acc += b.n; if (acc / D.totals.ops >= share) return b.s; }
+  return D.bins[D.bins.length - 1].s;
+}
+const yScore = s => { const p = Math.min(Math.max(s, 1e-4), .9995); return Math.log(p / (1 - p)); };
+const BIN = new Set(["night", "call_active", "foreign_ip", "foreign_merchant", "away_from_home", "new_recipient", "new_device", "recipient_listed",
+  "screen_sharing", "remote_access_app", "sim_swap_24h", "new_terminal", "merchant_first_seen", "subj_has_known_fraud", "recipient_external"]);
+const logit = p => Math.log(p / (1 - p));
+const dayLabel = t => { const d = new Date(Date.UTC(2026, 8, 1) + t * 60000); return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short", timeZone: "UTC" }); };
+
+/* ---------- лента риска ---------- */
+function drawSeismo(animate) {
+  const svg = document.getElementById("seis"), W = 1000, H = 200, L = 46, R = 10, T = 14, B = 26;
+  const t0 = D.test_start_day * 1440, t1 = t0 + D.totals.days * 1440;
+  const x = t => L + (W - L - R) * (t - t0) / (t1 - t0);
+  const yMin = yScore(D.queue[D.queue.length - 1].score) - .25, yMax = yScore(D.queue[0].score) + .2;
+  const y = v => H - B - (H - B - T) * (v - yMin) / (yMax - yMin);
+  let s = "";
+  [.3, .5, .8, .95, .99].forEach(p => { const v = yScore(p); if (v > yMin && v < yMax) s += `<line class="gridline" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${nf(p, 2)}</text>`; });
+  const maxF = Math.max(...D.daily.map(d => d.frauds));
+  D.daily.forEach(d => { const h = 18 * d.frauds / maxF; s += `<rect class="vol" x="${x(d.d * 1440) + 1}" width="${(W - L - R) / D.totals.days - 2}" y="${H - B - h}" height="${h}" rx="2"/>`; });
+  for (let k = 0; k <= D.totals.days; k += 5) { const t = t0 + k * 1440; s += `<text class="axis" x="${x(t)}" y="${H - 8}" text-anchor="middle">${dayLabel(t)}</text>`; }
+  const gy = [["Decline", st.decline], ["Review", st.decline + st.review]].map(([k, sh]) => [k, yScore(scoreAt(sh))]);
+  gy.forEach(([k, v], i) => {
+    if (v <= yMin || v >= yMax) return;
+    const below = i === 1 && Math.abs(y(gy[0][1]) - y(v)) < 16;
+    s += `<line class="gate" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${VAR[k]}"/><text class="gate-l" x="${L + 6}" y="${below ? y(v) + 14 : y(v) - 5}" fill="${VAR[k]}">${k === "Decline" ? "порог отказа" : "порог ручной проверки"}</text>`;
+  });
+  const base = H - B;
+  let spikes = "", hits = "";
+  for (const q of D.queue) {
+    const d = decOf(q), xx = x(q.t).toFixed(1), yy = y(yScore(q.score)).toFixed(1);
+    spikes += `<line class="spike" x1="${xx}" x2="${xx}" y1="${base}" y2="${yy}" stroke="${VAR[d]}" data-r="${q.rank}"/>`;
+    hits += `<line class="hit" x1="${xx}" x2="${xx}" y1="${base}" y2="${yy}" data-r="${q.rank}"><title>${esc(q.ts)}: ${esc(q.type)}, ${nf(q.amount)} ₸, скор ${nf(q.score, 3)}</title></line>`;
+  }
+  const sq = D.queue.find(q => q.rank === sel);
+  const selLine = sq ? `<line class="sel" x1="${x(sq.t)}" x2="${x(sq.t)}" y1="${base}" y2="${y(yScore(sq.score))}"/><circle cx="${x(sq.t)}" cy="${y(yScore(sq.score))}" r="4" fill="var(--ink)"/>` : "";
+  svg.innerHTML = s + `<line x1="${L}" x2="${W - R}" y1="${base}" y2="${base}" stroke="var(--grid)"/><g>${spikes}</g>${selLine}<g>${hits}</g>`;
+  document.getElementById("seismo").classList.toggle("seismo-draw", !!animate);
+}
+
+/* ---------- очередь ---------- */
+function visible() {
+  const ql = query.trim().toLowerCase();
+  return D.queue.filter(q => {
+    const d = decOf(q);
+    if (filter === "action" && !["Decline", "Review"].includes(d)) return false;
+    if (["Decline", "Review", "MFA"].includes(filter) && d !== filter) return false;
+    if (filter === "done" && !marks[q.id]) return false;
+    return !ql || q.id.toLowerCase().includes(ql) || q.client.toLowerCase().includes(ql);
+  });
+}
+function renderSegs() {
+  const c = { Decline: 0, Review: 0, MFA: 0 };
+  D.queue.forEach(q => { const d = decOf(q); if (d in c) c[d]++; });
+  const segs = [["action", "Отказ и проверка", c.Decline + c.Review], ["Decline", "Отказ", c.Decline], ["Review", "Проверка", c.Review], ["MFA", "MFA", c.MFA], ["done", "Разобранные", Object.keys(marks).length]];
+  document.getElementById("segs").innerHTML = segs.map(([k, n, v]) => `<button type="button" data-f="${k}" aria-pressed="${filter === k}">${n}<b>${nf(v)}</b></button>`).join("");
+}
+function renderTally() {
+  const done = Object.entries(marks), m = done.filter(([id, v]) => { const q = D.queue.find(x => x.id === id); return q && (v === "fraud") === !!q.truth; }).length;
+  document.getElementById("tally").innerHTML = `<span>Разобрано <b>${nf(done.length)}</b> из ${nf(D.queue.length)}</span>` +
+    (done.length ? `<span>Совпало с разметкой генератора <b>${nf(m)}</b></span>` : `<span>Отметьте операцию как мошенничество или легитимную, чтобы проверить себя</span>`);
+}
+function renderList() {
+  const rows = visible();
+  if (!rows.some(q => q.rank === sel) && rows.length) sel = rows[0].rank;
+  document.getElementById("list").innerHTML = rows.length ? rows.slice(0, 600).map(q => {
+    const d = decOf(q), mk = marks[q.id];
+    return `<div class="row" role="option" tabindex="0" data-r="${q.rank}" aria-selected="${q.rank === sel}">
+      <span class="stripe" style="background:${VAR[d]}"></span>
+      <span class="time">${esc(q.ts.split(" ")[0])}<br>${esc(q.ts.split(" ")[1])}</span>
+      <span class="what"><div>${esc(q.type)}${mk ? `<span class="mark-done dec-${mk === "fraud" ? "Decline" : "Approve"}">${mk === "fraud" ? "мошенничество" : "легитимная"}</span>` : ""}</div><div>${esc(q.city || "без города")}, клиент ${esc(q.client)}</div></span>
+      <span class="amt">${nf(q.amount)} ₸<small>скор ${nf(q.score, 3)}</small></span></div>`;
+  }).join("") + (rows.length > 600 ? `<div class="tally">Показаны первые 600 из ${nf(rows.length)}; уточните поиск.</div>` : "")
+    : `<div class="tally">Под фильтр ничего не попало. Выберите другой фильтр или очистите поиск.</div>`;
+}
+const FACTS = [
+  ["amount_vs_client_mean", "Сумма к обычной", v => (v >= 0 ? "в " + nf(Math.exp(v), 1) + " раза больше" : "меньше обычной"), v => v > 1],
+  ["n_prev_tx", "Операций в истории", v => nf(v), v => v < 5], ["tenure_days", "Стаж клиента", v => v < 0 ? "открыт в периоде" : nf(v) + " дн.", v => v < 60],
+  ["new_recipient", "Получатель", v => v ? "новый" : "знакомый", v => v], ["new_device", "Устройство", v => v ? "новое" : "обычное", v => v],
+  ["device_clients_so_far", "Клиентов на устройстве", v => nf(v), v => v > 1], ["away_from_home", "Город", v => v ? "не домашний" : "домашний", v => v],
+  ["foreign_ip", "IP", v => v ? "зарубежный" : "казахстанский", v => v], ["call_active", "Звонок во время операции", v => v ? "был" : "нет", v => v],
+  ["screen_sharing", "Демонстрация экрана", v => v ? "была" : "нет", v => v], ["remote_access_app", "Удалённый доступ", v => v ? "был" : "нет", v => v],
+  ["sim_swap_24h", "Замена SIM за сутки", v => v ? "была" : "нет", v => v], ["min_since_loan", "После выдачи займа", v => nf(v) + " мин", v => v < 240],
+  ["subj_payers_7d", "Плательщиков у получателя за неделю", v => nf(v), v => v > 3], ["recipient_tenure_days", "Счёт получателя открыт", v => nf(v) + " дн. назад", v => v < 60],
+  ["subj_known_frauds", "Сообщений о фроде по получателю", v => nf(v), v => v > 0], ["out_up_streak", "Растущих переводов подряд", v => nf(v), v => v >= 2],
+  ["inv_foreign_14d", "Зарубежных инвестплатежей за 14 дней", v => nf(v), v => v > 0],
+];
+function waterfall(q) {
+  const items = q.shap.slice().sort((a, b) => Math.abs(b.c) - Math.abs(a.c));
+  const final = logit(Math.min(Math.max(q.score, 1e-6), 1 - 1e-6));
+  const rest = final - D.base_value - items.reduce((s, i) => s + i.c, 0);
+  const steps = [...items.map(i => ({ n: i.n, v: i.v, c: i.c, f: i.f })), { n: "остальные признаки", v: null, c: rest }];
+  let cur = D.base_value; const pts = [cur];
+  steps.forEach(s => { cur += s.c; pts.push(cur); });
+  const lo = Math.min(...pts, D.base_value) - .3, hi = Math.max(...pts) + .3;
+  const W = 600, rowH = 38, L = 250, R = 56, H = (steps.length + 2) * rowH + 10;
+  const x = v => L + (W - L - R) * (v - lo) / (hi - lo);
+  const val = (v, f) => v == null ? "" : typeof v === "string" ? v : BIN.has(f) ? (v ? "да" : "нет") : nf(v, Math.abs(v) < 10 && v % 1 ? 2 : 0);
+  let s = `<text x="0" y="${rowH - 10}" class="sub">Средний риск по всем операциям</text><rect x="${x(D.base_value) - 1}" y="${rowH - 22}" width="2" height="14" fill="var(--ink-2)"/>`;
+  cur = D.base_value;
+  steps.forEach((st_, i) => {
+    const y = (i + 1) * rowH + 4, a = cur, b = cur + st_.c; cur = b;
+    const col = st_.c >= 0 ? "var(--decline)" : "var(--approve)";
+    s += `<text x="0" y="${y + 15}">${esc(st_.n)}</text>${st_.v != null ? `<text class="sub" x="0" y="${y + 30}">${esc(val(st_.v, st_.f))}</text>` : ""}
+      <line x1="${x(a)}" x2="${x(a)}" y1="${y - 6}" y2="${y + 22}" stroke="var(--grid)"/>
+      <rect x="${Math.min(x(a), x(b))}" y="${y + 3}" width="${Math.max(2, Math.abs(x(b) - x(a)))}" height="16" rx="3" fill="${col}"/>
+      <text class="sub" x="${Math.max(x(a), x(b)) + 6}" y="${y + 15}">${st_.c >= 0 ? "+" : "−"}${nf(Math.abs(st_.c), 1)}</text>`;
+  });
+  const yF = (steps.length + 1) * rowH + 4;
+  s += `<text x="0" y="${yF + 15}" font-weight="600">Итоговый скор ${nf(q.score, 3)}</text><circle cx="${x(final)}" cy="${yF + 11}" r="6" fill="var(--ink)"/>`;
+  return `<svg class="wf" viewBox="0 0 ${W} ${H}" role="img" aria-label="Каскад вкладов признаков в скор">${s}</svg>`;
+}
+function verdict(q, d) {
+  const pos = q.shap.filter(s => s.c > .15).sort((a, b) => b.c - a.c).slice(0, 3).map(s => s.n);
+  const lvl = q.score > .8 ? "очень высоким" : q.score > .5 ? "высоким" : q.score > .2 ? "повышенным" : "умеренным";
+  const list = pos.length > 1 ? pos.slice(0, -1).join(", ") + " и " + pos[pos.length - 1] : pos[0] || "сочетание многих слабых признаков";
+  const act = { Decline: "Операция отклоняется автоматически.", Review: "Операция ждёт решения аналитика.", MFA: "Клиенту отправляется запрос на подтверждение.", Approve: "Операция проходит." }[d];
+  return `Модель считает риск <b>${lvl}</b>. Главное: ${esc(list)}. ${act}`;
+}
+function renderCase() {
+  const q = D.queue.find(x => x.rank === sel);
+  const el = document.getElementById("case");
+  if (!q) { el.innerHTML = `<p class="small">Выберите операцию в очереди или всплеск на ленте риска.</p>`; return; }
+  const d = decOf(q), mk = marks[q.id], self = document.getElementById("selfcheck")?.checked ?? true;
+  const facts = FACTS.filter(([k]) => k in q.facts).map(([k, n, f, hot]) => `<div class="fact${hot(q.facts[k]) ? " hot" : ""}">${n}<b>${esc(f(q.facts[k]))}</b></div>`).join("");
+  el.innerHTML = `
+    <div class="case-top"><div><div class="small">${esc(q.id)}, ${esc(q.ts)}, место в очереди ${nf(q.rank + 1)}</div>
+      <div class="amount" style="margin-top:6px">${nf(q.amount)}<span>₸</span></div></div>
+      <span class="dec dec-${d}">${DEC[d]}</span></div>
+    <p class="verdict">${verdict(q, d)}</p>
+    <div class="parties">
+      <div><div class="k">Операция</div>${esc(q.type)}</div><div><div class="k">Канал</div>${esc({ pos: "терминал", atm: "банкомат", mobile: "мобильное приложение", web: "интернет-банкинг" }[q.channel] || q.channel)}</div>
+      <div><div class="k">Город</div>${esc(q.city || "не указан")}</div>
+      <div><div class="k">Клиент</div>${esc(q.client)}</div><div><div class="k">Получатель или мерчант</div>${esc(q.recipient || "нет")}</div><div><div class="k">Скор</div>${nf(q.score, 3)}</div>
+    </div>
+    <div class="sec-title"><h2>Почему такой скор</h2><span class="small">красное повышает риск, зелёное снижает</span></div>
+    ${waterfall(q)}
+    <div class="sec-title"><h2>Факты по операции</h2><span class="small">выделено то, что отличается от обычного</span></div>
+    <div class="facts">${facts}</div>
+    <div class="actions">
+      <button class="btn fraud" type="button" data-mark="fraud" aria-pressed="${mk === "fraud"}">Это мошенничество</button>
+      <button class="btn legit" type="button" data-mark="legit" aria-pressed="${mk === "legit"}">Операция легитимная</button>
+      ${mk ? `<button class="btn" type="button" data-mark="">Снять отметку</button>` : ""}
+      <label class="switch" style="margin-left:auto"><input type="checkbox" id="selfcheck" ${self ? "checked" : ""}> Показывать разметку после решения</label>
+    </div>
+    ${mk && self ? `<div class="reveal">${q.truth ? `Разметка генератора: мошенничество, ${esc(q.truth.toLowerCase())}.` : "Разметка генератора: легитимная операция."} ${(mk === "fraud") === !!q.truth ? "Ваше решение совпало." : "Ваше решение не совпало."}</div>` : ""}`;
+}
+function renderQueue(animate) { renderSegs(); renderTally(); renderList(); renderCase(); drawSeismo(animate); }
+function pick(r) { sel = r; document.querySelectorAll("#list .row").forEach(e => e.setAttribute("aria-selected", +e.dataset.r === r)); renderCase(); drawSeismo(false); }
+
+/* ---------- пороги ---------- */
+function agg() {
+  const T = D.totals, n = T.ops, res = { Decline: { n: 0, f: 0, fa: 0 }, Review: { n: 0, f: 0, fa: 0 }, MFA: { n: 0, f: 0, fa: 0 } }, types = {};
+  let acc = 0;
+  for (const b of D.bins) {
+    const d = decide((acc + b.n / 2) / n); acc += b.n;
+    if (d === "Approve") continue;
+    res[d].n += b.n; res[d].f += b.f; res[d].fa += b.fa;
+    if (d !== "MFA") for (const [t, c] of Object.entries(b.t)) types[t] = (types[t] || 0) + c;
+  }
+  const fl = res.Decline.n + res.Review.n + res.MFA.n;
+  res.Approve = { n: n - fl, f: T.frauds - res.Decline.f - res.Review.f - res.MFA.f, fa: T.fraud_amount - res.Decline.fa - res.Review.fa - res.MFA.fa };
+  return { res, types };
+}
+function drawCurve() {
+  const T = D.totals, W = 640, H = 330, L = 50, R = 16, Tp = 14, B = 36, maxX = .075;
+  const x = s => L + (W - L - R) * Math.sqrt(Math.max(0, s) / maxX), y = v => H - B - (H - B - Tp) * v;
+  const pts = [[0, 0]]; let acc = 0, fa = 0;
+  D.bins.forEach(b => { acc += b.n; fa += b.fa; pts.push([acc / T.ops, fa / T.fraud_amount]); });
+  const a = st.decline, b = a + st.review, c = b + st.mfa;
+  let s = "";
+  [[0, a, "Decline"], [a, b, "Review"], [b, c, "MFA"]].forEach(([s0, s1, k]) => { if (s1 > s0) s += `<rect x="${x(s0)}" y="${Tp}" width="${x(Math.min(s1, maxX)) - x(s0)}" height="${H - B - Tp}" fill="${VAR[k]}" opacity=".13"/>`; });
+  for (let v = 0; v <= 1; v += .25) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid-2)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${pc(v)}</text>`;
+  [0, .001, .005, .01, .02, .05, .075].forEach(v => s += `<line x1="${x(v)}" x2="${x(v)}" y1="${Tp}" y2="${H - B}" stroke="var(--grid-2)"/><text x="${x(v)}" y="${H - B + 18}" text-anchor="middle">${nf(100 * v, v < .01 && v > 0 ? 1 : v === .075 ? 1 : 0)}%</text>`);
+  s += `<text x="${(L + W) / 2}" y="${H - 4}" text-anchor="middle">доля операций с наибольшим скором, шкала сжата к краю</text>`;
+  s += `<polyline points="${pts.map(([u, v]) => `${x(u).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}" fill="none" stroke="var(--trace)" stroke-width="2.4" stroke-linejoin="round"/>`;
+  const at = sh => { let best = pts[0]; for (const p of pts) if (p[0] <= sh) best = p; return best[1]; };
+  [[a, "Decline"], [b, "Review"]].forEach(([sh, k]) => { if (sh > 0 && sh <= maxX) {
+    const v = at(sh);
+    s += `<line x1="${x(sh)}" x2="${x(sh)}" y1="${Tp}" y2="${H - B}" stroke="${VAR[k]}" stroke-width="1.4" stroke-dasharray="5 4"/><circle cx="${x(sh)}" cy="${y(v)}" r="5" fill="${VAR[k]}"/>
+      <text x="${x(sh) + 8}" y="${y(v) + (k === "Decline" ? 16 : -8)}" fill="${VAR[k]}" font-weight="600">${pc(v)}</text>`; } });
+  document.getElementById("curve").innerHTML = s;
+}
+function renderGates() {
+  const T = D.totals, { res, types } = agg();
+  document.getElementById("vDecline").textContent = pc(st.decline, 2);
+  document.getElementById("vReview").textContent = pc(st.review, 2);
+  document.getElementById("vMfa").textContent = pc(st.mfa, 2);
+  [["gDecline", "decline"], ["gReview", "review"], ["gMfa", "mfa"]].forEach(([id, k]) => document.getElementById(id).value = Math.round(st[k] * 10000));
+  document.getElementById("presets").innerHTML = PRESETS.map(([n, a, b, c]) => `<button class="btn" type="button" data-p="${a},${b},${c}" aria-pressed="${st.decline === a && st.review === b && st.mfa === c}">${n}</button>`).join("");
+  const stopped = (res.Decline.fa + res.Review.fa) / T.fraud_amount, tp = res.Decline.f + res.Review.f, fp = res.Decline.n + res.Review.n - tp;
+  document.getElementById("gnums").innerHTML = `
+    <div class="sheet n"><div class="small">Остановлено или проверено</div><div class="v">${pc(stopped)}</div><div class="small">суммы мошенничества</div></div>
+    <div class="sheet n"><div class="small">Ручных проверок</div><div class="v">${nf(res.Review.n / T.days)}</div><div class="small">в день</div></div>
+    <div class="sheet n"><div class="small">Отказов честным клиентам</div><div class="v">${nf((res.Decline.n - res.Decline.f) / T.days, 1)}</div><div class="small">в день</div></div>
+    <div class="sheet n"><div class="small">Ложных срабатываний</div><div class="v">${tp ? nf(fp / tp, 1) : "–"}</div><div class="small">на один пойманный фрод</div></div>`;
+  document.getElementById("ledger").innerHTML = `<tr><th>Решение</th><th>В день</th><th>Мошеннических</th><th>Точность</th><th>Сумма фрода</th></tr>` +
+    ["Decline", "Review", "MFA", "Approve"].map(k => `<tr><td><span class="dec dec-${k}">${DEC[k]}</span></td><td>${nf(res[k].n / T.days, k === "Approve" ? 0 : 1)}</td>
+      <td>${nf(res[k].f)}</td><td>${k === "Approve" || !res[k].n ? "–" : pc(res[k].f / res[k].n, 1)}</td><td>${pc(res[k].fa / T.fraud_amount, 1)}</td></tr>`).join("");
+  const per = Math.max(1, +document.getElementById("perAnalyst").value || 50);
+  document.getElementById("analysts").innerHTML = `нужно аналитиков в смену: <b>${nf(Math.ceil(res.Review.n / T.days / per))}</b>`;
+  const rows = Object.entries(T.by_type).map(([t, n]) => [D.type_ru[t] || t, (types[t] || 0) / n, n]).sort((a, b) => b[1] - a[1]);
+  document.getElementById("gtypes").innerHTML = rows.map(([n, v, c]) => `<div class="bar"><span>${esc(n)} <span class="small">(${c})</span></span><span class="tr"><i style="width:${100 * v}%"></i></span><span class="p">${pc(v)}</span></div>`).join("");
+  drawCurve();
+}
+
+/* ---------- качество ---------- */
+const SETS = [["base", "var(--ink-2)"], ["net", "var(--mfa)"], ["full", "var(--trace)"]];
+function renderQuality() {
+  const Q = D.quality;
+  const rows = [["Признаков", q => q.n_features, null], ["PR-AUC", q => q.pr_auc_mean, q => `${nf(q.pr_auc_mean, 2)} ± ${nf(q.pr_auc_std, 2)}`],
+    ["Поймано по сумме при 0,5%", q => q["vdr_at_0.5pct_mean"], q => pc(q["vdr_at_0.5pct_mean"])],
+    ["Ложных на один фрод", q => -q["fp_per_fraud_at_0.5pct_mean"], q => nf(q["fp_per_fraud_at_0.5pct_mean"], 1)],
+    ["AUC ROC", q => q.auc_roc_mean, q => nf(q.auc_roc_mean, 3)]];
+  document.getElementById("qt").innerHTML = `<tr><th></th><th>Базовые</th><th>+ сеть</th><th>+ растянутые схемы</th></tr>` + rows.map(([n, key, f]) => {
+    const vals = SETS.map(([s]) => key(Q[s])), best = f ? Math.max(...vals) : null;
+    return `<tr><td>${n}</td>${SETS.map(([s], i) => `<td class="${f && vals[i] === best ? "best" : ""}">${f ? f(Q[s]) : vals[i]}</td>`).join("")}</tr>`;
+  }).join("");
+  // PR-AUC по неделям
+  const W = 520, H = 230, L = 40, R = 20, T = 14, B = 34, weeks = Q.full.folds.slice().reverse();
+  const x = i => L + (W - L - R) * i / (weeks.length - 1), y = v => H - B - (H - B - T) * v / .7;
+  let s = "";
+  [0, .2, .4, .6].forEach(v => s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid-2)"/><text class="ax" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${nf(v, 1)}</text>`);
+  weeks.forEach((w, i) => s += `<text class="ax" x="${x(i)}" y="${H - 12}" text-anchor="middle">дни ${w.days[0]}–${w.days[1]}</text>`);
+  SETS.forEach(([k, c]) => { const f = Q[k].folds.slice().reverse();
+    s += `<polyline points="${f.map((w, i) => `${x(i)},${y(w.pr_auc)}`).join(" ")}" fill="none" stroke="${c}" stroke-width="2"/>` + f.map((w, i) => `<circle cx="${x(i)}" cy="${y(w.pr_auc)}" r="4" fill="${c}"><title>${nf(w.pr_auc, 2)}</title></circle>`).join(""); });
+  document.getElementById("weeks").innerHTML = s;
+  // полнота по видам: гантели
+  const names = Object.keys(Q.full.recall).sort((a, b) => Q.full.recall[b].recall - Q.full.recall[a].recall);
+  const W2 = 900, rowH = 34, L2 = 270, R2 = 30, top = 26, H2 = top + names.length * rowH + 8;
+  const x2 = v => L2 + (W2 - L2 - R2) * v;
+  let g = "";
+  [0, .25, .5, .75, 1].forEach(v => g += `<line x1="${x2(v)}" x2="${x2(v)}" y1="${top - 8}" y2="${H2 - 6}" stroke="var(--grid-2)"/><text class="ax" x="${x2(v)}" y="${top - 12}" text-anchor="middle">${pc(v)}</text>`);
+  names.forEach((t, i) => {
+    const yy = top + i * rowH + rowH / 2, v = SETS.map(([k]) => Q[k].recall[t]?.recall ?? 0);
+    g += `<text x="0" y="${yy + 4}">${esc(t)} <tspan class="ax">(${Q.full.recall[t].cases})</tspan></text>
+      <line x1="${x2(Math.min(...v))}" x2="${x2(Math.max(...v))}" y1="${yy}" y2="${yy}" stroke="var(--grid)" stroke-width="4" stroke-linecap="round"/>` +
+      SETS.map(([k, c], j) => `<circle cx="${x2(v[j])}" cy="${yy}" r="${k === "full" ? 6.5 : 5}" fill="${c}" stroke="var(--sheet)" stroke-width="1.5"><title>${pc(v[j])}</title></circle>`).join("");
+  });
+  const dumb = document.getElementById("dumb"); dumb.setAttribute("viewBox", `0 0 ${W2} ${H2}`); dumb.innerHTML = g;
+}
+
+/* ---------- журналы и устройство ---------- */
+const TRUST = {
+  "Ложные споры": ["low", "Оптимистично: генератор делает ложные споры заметно непохожими на честные."],
+  "Заявки дропперов": ["ok", "Реалистично: главный сигнал в повторе телефона, устройства или адреса за короткий срок."],
+  "Инсайдеры": ["mid", "Модель проверена и на сотрудниках, которых не видела при обучении, и работает на них."],
+  "Атаки на банкоматы": ["mid", "Грубая оценка: в проверке около девяти атак."],
+};
+const ABOUT_J = { "Ложные споры": "Клиент оспаривает свою же операцию.", "Заявки дропперов": "Счёт открывают на подставное лицо.",
+  "Инсайдеры": "Сотрудник массово смотрит клиентов или меняет им телефон.", "Атаки на банкоматы": "Джекпоттинг и «чёрный ящик» по событиям банкомата." };
+function bullet(a) {
+  const W = 420, L = 0, R = 10, x = v => L + (W - L - R) * Math.min(1, v || 0);
+  const u = a.unseen_employees;
+  const marks_ = [["доля положительных", a.base_rate_test, "var(--ink-2)", 26], ["правило", a.rule_pr_auc, "var(--ink-2)", 26]];
+  let s = `<rect x="0" y="18" width="${W - R}" height="16" rx="8" fill="var(--grid-2)"/>
+    <rect x="0" y="18" width="${x(a.model_pr_auc)}" height="16" rx="8" fill="var(--trace)"/>`;
+  if (u) s += `<rect x="0" y="40" width="${x(u.model_pr_auc)}" height="8" rx="4" fill="var(--mfa)"/>`;
+  s += `<line x1="${x(a.rule_pr_auc)}" x2="${x(a.rule_pr_auc)}" y1="12" y2="40" stroke="var(--ink)" stroke-width="2"/>`;
+  [0, .5, 1].forEach(v => s += `<text x="${x(v)}" y="${u ? 64 : 52}" text-anchor="${v === 0 ? "start" : v === 1 ? "end" : "middle"}">${nf(v, 1)}</text>`);
+  return `<svg class="bullet" viewBox="0 0 ${W} ${u ? 70 : 58}" role="img" aria-label="PR-AUC модели и правила">${s}</svg>
+    <div class="legend" style="margin-top:6px"><span><i style="background:var(--trace)"></i>модель ${nf(a.model_pr_auc, 2)}</span>
+    ${u ? `<span><i style="background:var(--mfa)"></i>на незнакомых сотрудниках ${nf(u.model_pr_auc, 2)}</span>` : ""}
+    <span><i style="background:var(--ink);width:2px"></i>правило ${nf(a.rule_pr_auc, 2)}</span><span>доля положительных ${nf(a.base_rate_test, 3)}</span></div>`;
+}
+function renderJournals() {
+  document.getElementById("journals").innerHTML = Object.entries(D.aux).map(([n, a]) => `<div class="sheet journal"><h2>${esc(n)}</h2>
+    <p>${ABOUT_J[n] || ""} Положительных в проверке: ${nf(a.test_positives)}.</p>${bullet(a)}<div class="trust ${TRUST[n][0]}">${TRUST[n][1]}</div></div>`).join("");
+}
+function renderAbout() {
+  const g = D.generation || {}, T = D.totals;
+  document.getElementById("about").innerHTML = `<h2 style="margin-bottom:8px">Данные</h2>
+    <p>${nf(g.transactions)} операций ${nf(g.clients)} клиентов условного казахстанского банка за ${g.params?.days ?? 90} дней. Генератор воспроизводит 17 видов мошенничества из ТЗ; на каждую мошенническую операцию приходится около 15 легитимных той же формы, чтобы задача не была лёгкой.</p>
+    <p>Модель обучена на днях 1–30. Смена и пороги показаны на днях 61–90: ${nf(T.ops)} операций, из них ${nf(T.frauds)} мошеннических на ${nf(T.fraud_amount)} ₸.</p>
+    <h2 style="margin:16px 0 8px">Чего здесь нет</h2>
+    <p>Это демонстрация моделей, а не рабочее место аналитика: нет ролей, маскирования, журнала действий и сохранения решений в системе. Отметки аналитика хранятся только в вашем браузере. Закономерности мошенничества заложены генератором, поэтому цифры не доказывают качество на данных банка.</p>`;
+}
+
+/* ---------- навигация и события ---------- */
+const VIEWS = ["queue", "gates", "quality", "journals", "about"];
+function route() {
+  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "queue";
+  VIEWS.forEach(k => document.getElementById("v-" + k).hidden = k !== v);
+  document.querySelectorAll(".rail a").forEach(a => a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+}
+function bind() {
+  document.getElementById("segs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; filter = b.dataset.f; renderSegs(); renderList(); renderCase(); });
+  document.getElementById("search").addEventListener("input", e => { query = e.target.value; renderList(); renderCase(); drawSeismo(false); });
+  const list = document.getElementById("list");
+  list.addEventListener("click", e => { const r = e.target.closest(".row"); if (r) pick(+r.dataset.r); });
+  list.addEventListener("keydown", e => {
+    const r = e.target.closest(".row"); if (!r) return;
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(+r.dataset.r); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const n = e.key === "ArrowDown" ? r.nextElementSibling : r.previousElementSibling; if (n?.dataset.r) { n.focus(); pick(+n.dataset.r); } }
+  });
+  document.getElementById("seis").addEventListener("click", e => { const h = e.target.closest("[data-r]"); if (!h) return; pick(+h.dataset.r);
+    const row = document.querySelector(`#list .row[data-r="${h.dataset.r}"]`); row?.scrollIntoView({ block: "nearest" }); });
+  document.getElementById("case").addEventListener("click", e => {
+    const b = e.target.closest("[data-mark]"); if (!b) return;
+    const q = D.queue.find(x => x.rank === sel); if (!q) return;
+    if (b.dataset.mark) marks[q.id] = b.dataset.mark; else delete marks[q.id];
+    saveMarks(); renderSegs(); renderTally(); renderList(); renderCase();
+  });
+  document.getElementById("case").addEventListener("change", e => { if (e.target.id === "selfcheck") renderCase(); });
+  [["gDecline", "decline"], ["gReview", "review"], ["gMfa", "mfa"]].forEach(([id, k]) => document.getElementById(id).addEventListener("input", e => { st[k] = e.target.value / 10000; renderGates(); renderQueue(false); }));
+  document.getElementById("presets").addEventListener("click", e => { const b = e.target.closest("[data-p]"); if (!b) return; [st.decline, st.review, st.mfa] = b.dataset.p.split(",").map(Number); renderGates(); renderQueue(false); });
+  document.getElementById("perAnalyst").addEventListener("input", renderGates);
+  addEventListener("hashchange", route);
+}
+async function start() {
+  try { D = INLINE || await (await fetch("demo_data.json")).json(); }
+  catch (e) { document.getElementById("loading").textContent = "Данные не загрузились. Соберите страницу командой python build_demo.py --data data и откройте data/demo.html."; return; }
+  document.getElementById("loading").hidden = true;
+  document.getElementById("qsub").textContent = `Проверочный период: ${nf(D.totals.days)} дней, ${nf(D.totals.ops)} операций. В очереди ${nf(D.queue.length)} операций с наибольшим скором.`;
+  bind(); renderGates(); renderQuality(); renderJournals(); renderAbout(); route(); renderQueue(true);
+}
+start();
+</script>
