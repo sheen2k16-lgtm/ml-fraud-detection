@@ -121,6 +121,9 @@ h2 { font-family: var(--f-head); font-weight: 500; font-size: 17px; margin: 0; t
 .wf text { font-family: var(--f-body); font-size: 12.5px; fill: var(--ink) }
 .wf .sub { fill: var(--ink-2); font-size: 11.5px }
 .wf .zero { stroke: var(--grid) }
+.graph { width: 100%; min-width: 600px; height: auto; display: block; overflow: visible }
+.graph .gl { font-family: var(--f-body); font-size: 11.5px; fill: var(--ink) }
+.graph .gs { font-family: var(--f-body); font-size: 10.5px; fill: var(--ink-2) }
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px }
 .fact { border: 1px solid var(--grid-2); border-radius: 9px; padding: 8px 10px; font-size: 12.5px; color: var(--ink-2) }
 .fact b { display: block; color: var(--ink); font-size: 14.5px; font-weight: 600 }
@@ -499,6 +502,59 @@ function waterfall(q) {
   s += `<text x="0" y="${yF + 15}" font-weight="600">Итоговый скор ${nf(q.score, 3)}</text><circle cx="${x(final)}" cy="${yF + 11}" r="6" fill="var(--ink)"/>`;
   return `<svg class="wf" viewBox="0 0 ${W} ${H}" role="img" aria-label="Каскад вкладов признаков в скор">${s}</svg>`;
 }
+/* граф связей: устройства и получатели клиента, соседи по устройствам и плательщики получателя */
+function graphBlock(q, truth) {
+  const g = q.graph; if (!g || !g.nodes.length) return "";
+  const N = Object.fromEntries(g.nodes.map(n => [n.id, n]));
+  const center = g.nodes.find(n => n.center), cols = [[], [], [center], [], []];
+  const devs = new Set(g.edges.filter(e => e[2] === "dev" && e[0] === center.id).map(e => e[1]));
+  const subs = new Set(g.edges.filter(e => e[0] === center.id && e[2] !== "dev").map(e => e[1]));
+  const payers = g.nodes.filter(n => n.payer && n !== center && !devs.has(n.id) && !subs.has(n.id));
+  g.nodes.forEach(n => {
+    if (n === center || payers.includes(n)) return;
+    if (devs.has(n.id)) cols[1].push(n); else if (subs.has(n.id)) cols[3].push(n); else cols[0].push(n);
+  });
+  const cur = cols[3].find(n => n.cur);
+  let group = null;
+  if (payers.length && cur) {
+    const nn = payers.filter(n => n.new).length;
+    group = { id: "__payers", k: "group", l: `ещё ${payers.length} ${payers.length === 1 ? "клиент" : payers.length < 5 ? "клиента" : "клиентов"}`,
+      note: "платили за неделю" + (nn ? `, новых ${nn}` : ""), dr: payers.some(n => n.dr) };
+  }
+  const W = 760, X = [70, 200, 330, 460, 600], rowH = 34, maxN = Math.max(...cols.map(c => c.length), 3), H = maxN * rowH + 46;
+  const pos = {};
+  cols.forEach((c, i) => c.forEach((n, j) => pos[n.id] = [X[i], 24 + (H - 40) * (j + .5) / c.length]));
+  if (group) pos[group.id] = [X[4], pos[cur.id][1]];
+  const note = n => n.k === "group" ? n.note : n.k === "subject" ? [n.known ? `${n.known} ${n.known === 1 ? "сообщение" : n.known < 5 ? "сообщения" : "сообщений"} о фроде` : "", n.ext ? "другой банк" : n.merch ? "мерчант" : ""].filter(Boolean).join(", ")
+    : n.k === "device" ? (n.shared ? "у нескольких клиентов" : n.cur ? "устройство операции" : "") : n.new ? "новый клиент" : "";
+  let s = "";
+  const E = g.edges.filter(e => pos[e[0]] && pos[e[1]]);
+  if (group) E.push([cur.id, group.id, "pay"]);
+  E.forEach(([a, b, k]) => { const [x1, y1] = pos[a], [x2, y2] = pos[b];
+    s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${k === "this" ? "var(--trace)" : "var(--grid)"}" stroke-width="${k === "this" ? 2.6 : 1.2}"/>`; });
+  (group ? [...g.nodes, group] : g.nodes).forEach(n => { const p = pos[n.id]; if (!p) return; const [x, y] = p;
+    const hot = (n.known > 0) || n.shared, fill = hot ? "var(--decline-soft)" : n.center ? "var(--trace-soft)" : "var(--sheet)";
+    const stroke = hot ? "var(--decline)" : n.center || n.cur ? "var(--ink)" : "var(--ink-2)", sw = n.center || n.cur ? 2 : 1.3;
+    if (n.k === "device") s += `<rect x="${x - 10}" y="${y - 8}" width="20" height="16" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+    else if (n.k === "group") s += [-7, 0, 7].map(dx => `<circle cx="${x + dx}" cy="${y + (dx ? 3 : -4)}" r="6" fill="var(--sheet)" stroke="var(--ink-2)" stroke-width="1.2"/>`).join("");
+    else if (n.k === "subject") s += `<path d="M${x} ${y - 10}L${x + 10} ${y}L${x} ${y + 10}L${x - 10} ${y}Z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+    else s += `<circle cx="${x}" cy="${y}" r="${n.center ? 11 : 8}" fill="${fill}" stroke="${n.new ? "var(--review)" : stroke}" stroke-width="${sw}"/>`;
+    if (truth && n.dr) s += `<circle cx="${x}" cy="${y}" r="15" fill="none" stroke="var(--decline)" stroke-dasharray="3 3"/>`;
+    const right = x > 300, nt = note(n);
+    s += `<text x="${right ? x + 16 : x - 16}" y="${y + (nt ? -1 : 4)}" text-anchor="${right ? "start" : "end"}" class="gl">${esc(n.l)}</text>` +
+      (nt ? `<text x="${right ? x + 16 : x - 16}" y="${y + 12}" text-anchor="${right ? "start" : "end"}" class="gs">${esc(nt)}</text>` : "");
+  });
+  const subj = g.nodes.find(n => n.k === "subject" && n.cur), shared = g.nodes.filter(n => n.k === "device" && n.shared).length;
+  const peers = cols[0].length;
+  const facts = [subj?.payers7 ? `получателю этой операции за неделю платили ещё ${subj.payers7} ${subj.payers7 === 1 ? "клиент" : subj.payers7 < 5 ? "клиента" : "клиентов"}` : "",
+    subj?.known ? `по получателю банк уже знает о ${subj.known} ${subj.known === 1 ? "случае" : "случаях"} мошенничества` : "",
+    shared ? `устройствами клиента ${peers === 1 ? "пользуется" : "пользуются"} ещё ${peers} ${peers === 1 ? "клиент" : peers < 5 ? "клиента" : "клиентов"}` : ""].filter(Boolean);
+  return `<div class="sec-title"><h2>Связи</h2><span class="small">устройства и получатели клиента за 30 дней, только до операции</span></div>
+    <p class="small" style="margin:0 0 6px">${facts.length ? esc(facts.join("; ").replace(/^./, c => c.toUpperCase())) + "." : "Необычных связей нет."}</p>
+    <div style="overflow-x:auto"><svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Граф связей клиента, устройств и получателей">${s}</svg></div>
+    <div class="legend" style="margin-top:4px"><span>○ клиент</span><span>▢ устройство</span><span>◇ получатель или мерчант</span><span><i style="background:var(--decline)"></i>есть сигнал риска</span><span><i style="background:var(--trace)"></i>эта операция</span>${truth ? `<span>пунктир: дроппер по разметке</span>` : ""}</div>`;
+}
+
 function verdict(q, d) {
   const pos = q.shap.filter(s => s.c > .15).sort((a, b) => b.c - a.c).slice(0, 3).map(s => s.n);
   const lvl = q.score > .8 ? "очень высоким" : q.score > .5 ? "высоким" : q.score > .2 ? "повышенным" : "умеренным";
@@ -511,6 +567,7 @@ function renderCase() {
   const el = document.getElementById("case");
   if (!q) { el.innerHTML = `<p class="small">Выберите операцию в очереди или всплеск на ленте риска.</p>`; return; }
   const d = decOf(q), mk = marks[q.id], self = document.getElementById("selfcheck")?.checked ?? true;
+  const truth = !!(mk && self);
   const facts = FACTS.filter(([k]) => k in q.facts).map(([k, n, f, hot]) => `<div class="fact${hot(q.facts[k]) ? " hot" : ""}">${n}<b>${esc(f(q.facts[k]))}</b></div>`).join("");
   el.innerHTML = `
     <div class="case-top"><div><div class="small">${esc(q.id)}, ${esc(q.ts)}, место в очереди ${nf(q.rank + 1)}</div>
@@ -524,6 +581,7 @@ function renderCase() {
     </div>
     <div class="sec-title"><h2>Почему такой скор</h2><span class="small">красное повышает риск, зелёное снижает</span></div>
     ${waterfall(q)}
+    ${graphBlock(q, truth)}
     <div class="sec-title"><h2>Факты по операции</h2><span class="small">выделено то, что отличается от обычного</span></div>
     <div class="facts">${facts}</div>
     <div class="actions">

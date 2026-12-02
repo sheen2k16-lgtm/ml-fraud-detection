@@ -20,6 +20,7 @@ import lightgbm as lgb
 import validate as V
 import aux_models as A
 from explain_serve import NAMES, to_numeric
+from link_graph import LinkIndex
 
 TYPE_RU = {
     "fake_shop": "Фиктивный магазин", "phone_scam": "Ложный звонок", "investment_scam": "Лжеинвестиции",
@@ -116,6 +117,17 @@ def main():
             "shap": [{"f": cols[j], "n": NAMES.get(cols[j], cols[j]), "v": shown(cols[j], Xte.iat[i, j]), "c": r(c[j], 3)} for j in o],
             "facts": {f: r(Xte.at[i, f], 3) for f in show if f in Xte.columns and pd.notna(Xte.at[i, f])},
         })
+
+    # граф связей вокруг каждой операции очереди (только прошлое)
+    truth_path = f"{d}/truth_droppers.csv"
+    droppers = pd.read_csv(truth_path)["client_id"].tolist() if os.path.exists(truth_path) else []
+    G = LinkIndex(tx, pd.read_parquet(f"{d}/clients.parquet"), labels, droppers)
+    for q, i in zip(queue, top):
+        row = T.iloc[i]
+        subj = row["recipient_id"] if pd.notna(row["recipient_id"]) else (row["merchant_id"] if pd.notna(row["merchant_id"]) else None)
+        if row["tx_type"] == "transfer_own":
+            subj = None
+        q["graph"] = G.around(row["client_id"], subj, row["device_id"] if pd.notna(row["device_id"]) else None, row["ts"])
 
     # качество: prequential для трёх наборов признаков на одних и тех же признаках
     full = list(X.columns)
